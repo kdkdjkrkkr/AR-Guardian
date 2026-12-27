@@ -12,8 +12,8 @@ android {
         applicationId = "com.abdurrahman.arguardian"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-phase0"
+        versionCode = 2
+        versionName = "0.2.0-phase1"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -61,4 +61,5 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.datastore.preferences)
 }

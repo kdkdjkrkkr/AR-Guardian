@@ -21,34 +21,36 @@ private val ARGuardianColorScheme = darkColorScheme(
     outline = CardBorder
 )
 
-private val ARGuardianTypography = Typography(
-    headlineSmall = TextStyle(
-        fontSize = 22.sp,
-        fontWeight = FontWeight.Bold,
-        color = TextPrimary
-    ),
-    titleMedium = TextStyle(
-        fontSize = 16.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = TextPrimary
-    ),
-    bodyMedium = TextStyle(
-        fontSize = 14.sp,
-        fontWeight = FontWeight.Normal,
-        color = TextSecondary
-    ),
-    labelSmall = TextStyle(
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Medium,
-        color = GoldHighlight
-    )
-)
-
 @Composable
-fun ARGuardianTheme(content: @Composable () -> Unit) {
+fun ARGuardianTheme(
+    fontScale: Float = 1.0f,
+    content: @Composable () -> Unit
+) {
+    val typography = Typography(
+        headlineSmall = TextStyle(
+            fontSize = (22f * fontScale).sp,
+            fontWeight = FontWeight.Bold,
+            color = TextPrimary
+        ),
+        titleMedium = TextStyle(
+            fontSize = (16f * fontScale).sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TextPrimary
+        ),
+        bodyMedium = TextStyle(
+            fontSize = (14f * fontScale).sp,
+            fontWeight = FontWeight.Normal,
+            color = TextSecondary
+        ),
+        labelSmall = TextStyle(
+            fontSize = (11f * fontScale).sp,
+            fontWeight = FontWeight.Medium,
+            color = GoldHighlight
+        )
+    )
     MaterialTheme(
         colorScheme = ARGuardianColorScheme,
-        typography = ARGuardianTypography,
+        typography = typography,
         content = content
     )
 }
