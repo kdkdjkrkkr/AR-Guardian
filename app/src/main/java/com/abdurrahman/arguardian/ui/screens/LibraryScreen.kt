@@ -64,17 +64,22 @@ fun LibraryScreen(db: GuardianDatabase, isBn: Boolean) {
             2 -> Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardDark), border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.35f))) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(if (isBn) "ডেটা সোর্স ও লাইসেন্স নীতি" else "Data Sources & Licensing", fontWeight = FontWeight.Bold, color = GoldHighlight, fontSize = 15.sp)
-                    Text(
-                        if (isBn) "• কুরআন: Tanzil v1.1 (CC BY 3.0) — অপরিবর্তিত আরবি (tanzil.net)
-• অনুবাদ: QuranEnc.com — অনুবাদক ও ভার্সন ক্রেডিটসহ
-• হাদিস: Sunnah.com অফলাইন ডাম্প দেয় না; কোনো স্ক্র্যাপিং নেই
-• কঠোর নীতি: কোনো বানানো হাদিস বা ফতোয়া নেই।"
-                        else "• Quran: Tanzil v1.1 (CC BY 3.0) — unmodified Arabic (tanzil.net)
-• Translations: QuranEnc.com — with translator & version credits
-• Hadith: No official Sunnah.com offline dump; zero scraping
-• Integrity: Zero fabricated Hadith or fatwas.",
-                        fontSize = 12.sp, lineHeight = 19.sp, color = TextSecondary
-                    )
+                    val info = if (isBn) {
+                        """
+                        • কুরআন: Tanzil v1.1 (CC BY 3.0) — অপরিবর্তিত আরবি (tanzil.net)
+                        • অনুবাদ: QuranEnc.com — অনুবাদক ও ভার্সন ক্রেডিটসহ
+                        • হাদিস: Sunnah.com অফলাইন ডাম্প দেয় না; কোনো স্ক্র্যাপিং নেই
+                        • কঠোর নীতি: কোনো বানানো হাদিস বা ফতোয়া নেই।
+                        """.trimIndent()
+                    } else {
+                        """
+                        • Quran: Tanzil v1.1 (CC BY 3.0) — unmodified Arabic (tanzil.net)
+                        • Translations: QuranEnc.com — with translator & version credits
+                        • Hadith: No official Sunnah.com offline dump; zero scraping
+                        • Integrity: Zero fabricated Hadith or fatwas.
+                        """.trimIndent()
+                    }
+                    Text(info, fontSize = 12.sp, lineHeight = 19.sp, color = TextSecondary)
                 }
             }
         }
