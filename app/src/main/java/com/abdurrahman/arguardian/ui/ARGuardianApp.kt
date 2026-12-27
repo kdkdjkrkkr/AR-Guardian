@@ -34,6 +34,7 @@ import com.abdurrahman.arguardian.R
 import com.abdurrahman.arguardian.data.*
 import com.abdurrahman.arguardian.ui.screens.*
 import com.abdurrahman.arguardian.ui.theme.*
+import com.abdurrahman.arguardian.util.AlarmHelper
 import com.abdurrahman.arguardian.util.PrayerMath
 import com.abdurrahman.arguardian.util.rememberDeviceStatus
 import kotlinx.coroutines.delay
@@ -54,12 +55,24 @@ private val navItems = listOf(
 
 @Composable
 fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: GuardianDatabase, vaultDb: VaultDatabase) {
+    val ctx = LocalContext.current
     val isBn = settings.language != "en"
     var tabIdx by rememberSaveable { mutableIntStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
     var showPhoto by remember { mutableStateOf(false) }
     var quoteIdx by rememberSaveable { mutableIntStateOf(0) }
     var statsKey by remember { mutableIntStateOf(0) }
+
+    // Keep auto 5-prayer Adhan & daily family Dua reminders scheduled whenever settings change
+    LaunchedEffect(
+        settings.latitude, settings.longitude, settings.calcMethod, settings.hanafiAsr,
+        settings.autoFajr, settings.autoDhuhr, settings.autoAsr, settings.autoMaghrib, settings.autoIsha,
+        settings.morningDuaEnabled, settings.tasbihReminderEnabled, settings.eveningDuaEnabled,
+        settings.nightDuaEnabled, settings.jummahReminderEnabled
+    ) {
+        AlarmHelper.ensureChannel(ctx)
+        AlarmHelper.scheduleAllAuto(ctx, settings)
+    }
 
     Scaffold(
         containerColor = MatteBlack,
@@ -76,12 +89,12 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(settings.appTitle, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, color = GoldHighlight)
-                    Text(if (isBn) "ব্যক্তিগত জীবন ও ইসলামিক সঙ্গী" else "Personal Life & Islamic Companion", fontSize = 12.sp, color = TextSecondary)
+                    Text(if (isBn) "পারিবারিক ও ইসলামিক সঙ্গী" else "Family & Islamic Companion", fontSize = 12.sp, color = TextSecondary)
                 }
                 Surface(color = CardDark, shape = RoundedCornerShape(50), border = BorderStroke(1.dp, OfflineGreen.copy(alpha = 0.45f))) {
                     Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(OfflineGreen)); Spacer(Modifier.width(4.dp))
-                        Text(if (isBn) "অফলাইন" else "Offline", fontSize = 10.sp, color = OfflineGreen)
+                        Text(if (isBn) "v2.0" else "v2.0", fontSize = 10.sp, color = OfflineGreen)
                     }
                 }
                 IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.Settings, "Settings", tint = GoldHighlight) }
@@ -93,7 +106,11 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
                             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Image(painterResource(R.drawable.profile_aqsa), "Abdur Rahman", contentScale = ContentScale.Crop, modifier = Modifier.size(78.dp).clip(CircleShape).border(2.dp, GoldPrimary, CircleShape).clickable { showPhoto = true })
                                 Spacer(Modifier.width(14.dp))
-                                Column { Text(settings.displayName, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary); Text(settings.locationLabel, fontSize = 12.sp, color = GoldHighlight); Text("AR Guardian v1.0", fontSize = 11.sp, color = TextSecondary) }
+                                Column {
+                                    Text(settings.displayName, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                    Text(settings.locationLabel, fontSize = 12.sp, color = GoldHighlight)
+                                    Text("AR Guardian v2.0 • Family Edition", fontSize = 11.sp, color = TextSecondary)
+                                }
                             }
                         }
                         DashboardCardKey.CLOCK_PRAYER -> {
@@ -154,8 +171,8 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
                     }
                 }
                 1 -> NotesVaultScreen(db, vaultDb, isBn) { statsKey++ }
-                2 -> LibraryScreen(db, isBn)
-                3 -> SalahScreen(db, settings, isBn)
+                2 -> LibraryScreen(db, settings, prefs, isBn)
+                3 -> SalahScreen(db, settings, prefs, isBn)
                 4 -> HubScreen(db, settings, isBn) { statsKey++ }
             }
         }
@@ -184,6 +201,7 @@ private fun SettingsSheet(settings: GuardianSettings, prefs: GuardianPreferences
     var lon by remember(settings.longitude) { mutableStateOf(settings.longitude.toString()) }
     var cur by remember(settings.currencySymbol) { mutableStateOf(settings.currencySymbol) }
     var bud by remember(settings.monthlyBudget) { mutableStateOf(settings.monthlyBudget.toInt().toString()) }
+    var showLicenses by remember { mutableStateOf(false) }
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) try { ctx.contentResolver.openOutputStream(uri)?.use { it.write(db.exportBackupJson().toByteArray(Charsets.UTF_8)) }; Toast.makeText(ctx, if (isBn) "ব্যাকআপ সেভ হয়েছে!" else "Backup saved!", Toast.LENGTH_SHORT).show() } catch (_: Exception) {}
@@ -223,6 +241,47 @@ private fun SettingsSheet(settings: GuardianSettings, prefs: GuardianPreferences
                 }
             }
             OutlinedButton(onClick = { export.launch("ar_guardian_backup.json") }, modifier = Modifier.fillMaxWidth()) { Text(if (isBn) "ব্যাকআপ এক্সপোর্ট (JSON)" else "Export Backup (JSON)", color = GoldHighlight) }
+
+            // Cleanly relocated Data Sources & Licenses section
+            Card(
+                Modifier.fillMaxWidth().clickable { showLicenses = !showLicenses },
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(CardDark),
+                border = BorderStroke(1.dp, CardBorder)
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (isBn) "তথ্যসূত্র ও লাইসেন্স (About & Licenses)" else "About, Data Sources & Licenses", color = GoldHighlight, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Icon(if (showLicenses) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = GoldHighlight)
+                    }
+                    if (showLicenses) {
+                        Text(
+                            if (isBn) {
+                                """
+                                • কুরআন টেক্সট: Tanzil v1.1 (CC BY 3.0) — অপরিবর্তিত আরবি, সূত্র tanzil.net।
+                                • বাংলা অনুবাদ: QuranEnc.com (Al-Mukhtasar, bengali_mokhtasar V1.0.0)।
+                                • অনলাইন অডিও স্ট্রিম: Al Quran Cloud CDN (বিজ্ঞাপনমুক্ত)।
+                                • ফ্রি বাংলা বইয়ের উৎস: HadithBD.com, QuranEnc.com, Islamic eBoi।
+                                • নীতি: কোনো বানানো হাদিস বা ফতোয়া নেই। জটিল ব্যক্তিগত মাসআলার জন্য অবশ্যই একজন অভিজ্ঞ স্থানীয় আলেম বা মুফতির পরামর্শ নিন।
+                                • ইন্টারনেট অনুমতি শুধু কুরআন অডিও স্ট্রিমিং ও বইয়ের লিংক খোলার জন্য ব্যবহৃত হয়; কোনো বিজ্ঞাপন বা ট্র্যাকার নেই।
+                                """.trimIndent()
+                            } else {
+                                """
+                                • Quran Arabic: Tanzil v1.1 (CC BY 3.0) — unmodified text, tanzil.net.
+                                • Bengali Translation: QuranEnc.com (bengali_mokhtasar V1.0.0).
+                                • Audio Streaming: Al Quran Cloud CDN (ad-free).
+                                • Free Book Sources: HadithBD.com, QuranEnc.com, Islamic eBoi.
+                                • Policy: No fabricated Hadith or fatwas. Consult a qualified local scholar for complex personal rulings.
+                                • Internet permission is strictly for Quran audio streaming and opening verified free book links. Zero ads or trackers.
+                                """.trimIndent()
+                            },
+                            fontSize = 11.sp,
+                            color = TextSecondary,
+                            lineHeight = 17.sp
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(20.dp))
         }
     }

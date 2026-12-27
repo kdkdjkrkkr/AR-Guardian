@@ -40,7 +40,23 @@ data class GuardianSettings(
     val currencySymbol: String = "৳",
     val monthlyBudget: Double = 5000.0,
     val cardOrder: List<DashboardCardKey> = DashboardCardKey.defaultOrder,
-    val hiddenCards: Set<String> = emptySet()
+    val hiddenCards: Set<String> = emptySet(),
+    // v2.0 Family, Auto-Adhan & Quran settings
+    val reminderMode: String = "VOICE_BN",
+    val autoFajr: Boolean = true,
+    val autoDhuhr: Boolean = true,
+    val autoAsr: Boolean = true,
+    val autoMaghrib: Boolean = true,
+    val autoIsha: Boolean = true,
+    val morningDuaEnabled: Boolean = true,
+    val tasbihReminderEnabled: Boolean = true,
+    val eveningDuaEnabled: Boolean = true,
+    val nightDuaEnabled: Boolean = true,
+    val jummahReminderEnabled: Boolean = true,
+    val quranFontSize: Float = 22f,
+    val selectedQari: String = "ar.alafasy",
+    val lastReadSurah: Int = 1,
+    val lastReadAyah: Int = 1
 )
 
 class GuardianPreferences(private val context: Context) {
@@ -59,6 +75,22 @@ class GuardianPreferences(private val context: Context) {
         val BUDGET = doublePreferencesKey("monthly_budget")
         val CARD_ORDER = stringPreferencesKey("card_order")
         val HIDDEN_CARDS = stringPreferencesKey("hidden_cards")
+
+        val REMINDER_MODE = stringPreferencesKey("reminder_mode")
+        val AUTO_FAJR = booleanPreferencesKey("auto_fajr")
+        val AUTO_DHUHR = booleanPreferencesKey("auto_dhuhr")
+        val AUTO_ASR = booleanPreferencesKey("auto_asr")
+        val AUTO_MAGHRIB = booleanPreferencesKey("auto_maghrib")
+        val AUTO_ISHA = booleanPreferencesKey("auto_isha")
+        val MORNING_DUA = booleanPreferencesKey("morning_dua")
+        val TASBIH_REM = booleanPreferencesKey("tasbih_reminder")
+        val EVENING_DUA = booleanPreferencesKey("evening_dua")
+        val NIGHT_DUA = booleanPreferencesKey("night_dua")
+        val JUMMAH_REM = booleanPreferencesKey("jummah_reminder")
+        val QURAN_FONT = floatPreferencesKey("quran_font_size")
+        val QARI = stringPreferencesKey("selected_qari")
+        val LAST_SURAH = intPreferencesKey("last_read_surah")
+        val LAST_AYAH = intPreferencesKey("last_read_ayah")
     }
 
     val settingsFlow: Flow<GuardianSettings> = context.dataStore.data.map { prefs ->
@@ -85,7 +117,22 @@ class GuardianPreferences(private val context: Context) {
             currencySymbol = prefs[Keys.CURRENCY] ?: "৳",
             monthlyBudget = prefs[Keys.BUDGET] ?: 5000.0,
             cardOrder = parsedOrder,
-            hiddenCards = hiddenSet
+            hiddenCards = hiddenSet,
+            reminderMode = prefs[Keys.REMINDER_MODE] ?: "VOICE_BN",
+            autoFajr = prefs[Keys.AUTO_FAJR] ?: true,
+            autoDhuhr = prefs[Keys.AUTO_DHUHR] ?: true,
+            autoAsr = prefs[Keys.AUTO_ASR] ?: true,
+            autoMaghrib = prefs[Keys.AUTO_MAGHRIB] ?: true,
+            autoIsha = prefs[Keys.AUTO_ISHA] ?: true,
+            morningDuaEnabled = prefs[Keys.MORNING_DUA] ?: true,
+            tasbihReminderEnabled = prefs[Keys.TASBIH_REM] ?: true,
+            eveningDuaEnabled = prefs[Keys.EVENING_DUA] ?: true,
+            nightDuaEnabled = prefs[Keys.NIGHT_DUA] ?: true,
+            jummahReminderEnabled = prefs[Keys.JUMMAH_REM] ?: true,
+            quranFontSize = prefs[Keys.QURAN_FONT] ?: 22f,
+            selectedQari = prefs[Keys.QARI] ?: "ar.alafasy",
+            lastReadSurah = prefs[Keys.LAST_SURAH] ?: 1,
+            lastReadAyah = prefs[Keys.LAST_AYAH] ?: 1
         )
     }
 
@@ -100,14 +147,6 @@ class GuardianPreferences(private val context: Context) {
 
     suspend fun updateLanguage(lang: String) {
         context.dataStore.edit { it[Keys.LANGUAGE] = if (lang == "en") "en" else "bn" }
-    }
-
-    suspend fun updateFontScale(scale: Float) {
-        context.dataStore.edit { it[Keys.FONT_SCALE] = scale.coerceIn(0.85f, 1.25f) }
-    }
-
-    suspend fun updateHijriOffset(offset: Int) {
-        context.dataStore.edit { it[Keys.HIJRI_OFFSET] = offset.coerceIn(-2, 2) }
     }
 
     suspend fun updatePrayerSettings(hanafi: Boolean, method: String) {
@@ -134,6 +173,49 @@ class GuardianPreferences(private val context: Context) {
         if (idx in list.indices && target in list.indices) {
             list[idx] = list[target].also { list[target] = list[idx] }
             context.dataStore.edit { it[Keys.CARD_ORDER] = list.joinToString(",") { c -> c.id } }
+        }
+    }
+
+    suspend fun updateReminderMode(mode: String) {
+        context.dataStore.edit { it[Keys.REMINDER_MODE] = mode }
+    }
+
+    suspend fun setPrayerAuto(prayerKey: String, enabled: Boolean) {
+        context.dataStore.edit {
+            when (prayerKey) {
+                "Fajr" -> it[Keys.AUTO_FAJR] = enabled
+                "Dhuhr" -> it[Keys.AUTO_DHUHR] = enabled
+                "Asr" -> it[Keys.AUTO_ASR] = enabled
+                "Maghrib" -> it[Keys.AUTO_MAGHRIB] = enabled
+                "Isha" -> it[Keys.AUTO_ISHA] = enabled
+            }
+        }
+    }
+
+    suspend fun setFamilyReminder(key: String, enabled: Boolean) {
+        context.dataStore.edit {
+            when (key) {
+                "morning" -> it[Keys.MORNING_DUA] = enabled
+                "tasbih" -> it[Keys.TASBIH_REM] = enabled
+                "evening" -> it[Keys.EVENING_DUA] = enabled
+                "night" -> it[Keys.NIGHT_DUA] = enabled
+                "jummah" -> it[Keys.JUMMAH_REM] = enabled
+            }
+        }
+    }
+
+    suspend fun updateQuranFontSize(size: Float) {
+        context.dataStore.edit { it[Keys.QURAN_FONT] = size.coerceIn(16f, 34f) }
+    }
+
+    suspend fun updateQari(qari: String) {
+        context.dataStore.edit { it[Keys.QARI] = qari }
+    }
+
+    suspend fun updateLastRead(surah: Int, ayah: Int) {
+        context.dataStore.edit {
+            it[Keys.LAST_SURAH] = surah.coerceIn(1, 114)
+            it[Keys.LAST_AYAH] = ayah.coerceAtLeast(1)
         }
     }
 }

@@ -9,10 +9,15 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,32 +33,54 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.abdurrahman.arguardian.R
 import com.abdurrahman.arguardian.data.AlarmEntity
 import com.abdurrahman.arguardian.data.GuardianDatabase
+import com.abdurrahman.arguardian.data.GuardianPreferences
 import com.abdurrahman.arguardian.data.GuardianSettings
 import com.abdurrahman.arguardian.ui.fmtNum
 import com.abdurrahman.arguardian.ui.theme.*
+import com.abdurrahman.arguardian.util.AlarmAudioPlayer
 import com.abdurrahman.arguardian.util.AlarmHelper
 import com.abdurrahman.arguardian.util.PrayerMath
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
 
 @Composable
-fun SalahScreen(db: GuardianDatabase, settings: GuardianSettings, isBn: Boolean) {
+fun SalahScreen(
+    db: GuardianDatabase,
+    settings: GuardianSettings,
+    prefs: GuardianPreferences,
+    isBn: Boolean
+) {
     var subTab by remember { mutableIntStateOf(0) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(if (isBn) "নামাজ" else "Times", if (isBn) "কিবলা" else "Qibla", if (isBn) "তাসবিহ" else "Tasbih", if (isBn) "অ্যালার্ম" else "Alarms").forEachIndexed { idx, lbl ->
-                FilterChip(subTab == idx, { subTab = idx }, { Text(lbl, fontSize = 11.sp) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = MatteBlack))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(
+                if (isBn) "নামাজ" else "Times",
+                if (isBn) "কিবলা" else "Qibla",
+                if (isBn) "তাসবিহ" else "Tasbih",
+                if (isBn) "আজান ও রিমাইন্ডার" else "Adhan & Alerts"
+            ).forEachIndexed { idx, lbl ->
+                FilterChip(
+                    subTab == idx,
+                    { subTab = idx },
+                    { Text(lbl, fontSize = 11.sp) },
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = MatteBlack)
+                )
             }
         }
         when (subTab) {
             0 -> PrayerTimesTab(db, settings, isBn)
             1 -> QiblaCompassTab(settings, isBn)
             2 -> TasbihTab(db, isBn)
-            3 -> AlarmsTab(db, isBn)
+            3 -> AlarmsTab(db, settings, prefs, isBn)
         }
     }
 }
@@ -158,7 +185,7 @@ private fun TasbihTab(db: GuardianDatabase, isBn: Boolean) {
         } catch (_: Exception) {}
     }
 
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         list.forEachIndexed { i, it -> FilterChip(i == idx, { idx = i }, { Text(it.title, fontSize = 10.sp) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = MatteBlack)) }
     }
     Card(colors = CardDefaults.cardColors(containerColor = CardDark), border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.4f)), modifier = Modifier.fillMaxWidth()) {
@@ -180,16 +207,137 @@ private fun TasbihTab(db: GuardianDatabase, isBn: Boolean) {
 }
 
 @Composable
-private fun AlarmsTab(db: GuardianDatabase, isBn: Boolean) {
+private fun AlarmsTab(db: GuardianDatabase, settings: GuardianSettings, prefs: GuardianPreferences, isBn: Boolean) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     var k by remember { mutableIntStateOf(0) }
     val alarms = remember(k) { db.getAlarms() }
     var showAdd by remember { mutableStateOf(false) }
+    var hasAdhan by remember { mutableStateOf(AlarmHelper.hasCustomAdhan(ctx)) }
 
-    Button(onClick = { showAdd = true }, colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = MatteBlack), modifier = Modifier.fillMaxWidth()) {
-        Icon(Icons.Rounded.AlarmAdd, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(if (isBn) "নতুন অ্যালার্ম" else "Add Alarm", fontWeight = FontWeight.Bold)
+    val pickMp3 = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            if (AlarmHelper.copyAdhanMp3(ctx, uri)) {
+                hasAdhan = true
+                scope.launch { prefs.updateReminderMode("ADHAN_MP3") }
+                Toast.makeText(ctx, if (isBn) "আজান MP3 সেভ হয়েছে!" else "Adhan MP3 saved!", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(ctx, if (isBn) "ফাইলটি পড়া যায়নি" else "Could not read MP3", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
-    Text(if (isBn) "Redmi Note 8 (MIUI): Autostart চালু ও Battery Saver → No restrictions দিন।" else "Redmi Note 8 (MIUI): Enable Autostart & 'No restrictions' for battery.", fontSize = 11.sp, color = WarnAmber)
+
+    // 1. Voice & Adhan Sound Mode Card
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(CardDark), border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.4f))) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(if (isBn) "নামাজের আজান ও বাংলা ভয়েস মোড" else "Adhan & Voice Mode", fontWeight = FontWeight.Bold, color = GoldHighlight, fontSize = 14.sp)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    "VOICE_BN" to (if (isBn) "বাংলা ভয়েস" else "BN Voice"),
+                    "ADHAN_MP3" to (if (isBn) "আমার আজান MP3" else "My Adhan MP3"),
+                    "BOTH" to (if (isBn) "ভয়েস + আজান" else "Voice + Adhan"),
+                    "TONE" to (if (isBn) "ডিফল্ট টোন" else "Tone")
+                ).forEach { (id, lbl) ->
+                    FilterChip(
+                        selected = settings.reminderMode == id,
+                        onClick = { scope.launch { prefs.updateReminderMode(id) } },
+                        label = { Text(lbl, fontSize = 10.sp) },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = MatteBlack)
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { pickMp3.launch(arrayOf("audio/*")) },
+                    colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = MatteBlack),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.AudioFile, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp))
+                    Text(if (hasAdhan) (if (isBn) "আজান MP3 বদলান" else "Change Adhan") else (if (isBn) "আজান MP3 দিন" else "Pick Adhan MP3"), fontSize = 11.sp)
+                }
+                OutlinedButton(onClick = { AlarmAudioPlayer.stop() }) {
+                    Text(if (isBn) "থামান" else "Stop", fontSize = 11.sp, color = GoldHighlight)
+                }
+            }
+            Text(if (isBn) "ডিফল্ট বাংলা ভয়েস টেস্ট করুন (১০০% অফলাইন):" else "Test bundled Bengali voice alerts:", fontSize = 11.sp, color = TextSecondary)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = { AlarmAudioPlayer.playRawVoice(ctx, R.raw.voice_namaz) }, modifier = Modifier.weight(1f)) { Text(if (isBn) "নামাজ" else "Namaz", fontSize = 10.sp, color = GoldHighlight) }
+                OutlinedButton(onClick = { AlarmAudioPlayer.playRawVoice(ctx, R.raw.voice_tasbih) }, modifier = Modifier.weight(1f)) { Text(if (isBn) "তাসবিহ" else "Tasbih", fontSize = 10.sp, color = GoldHighlight) }
+                OutlinedButton(onClick = { AlarmAudioPlayer.playRawVoice(ctx, R.raw.voice_dua) }, modifier = Modifier.weight(1f)) { Text(if (isBn) "দোয়া" else "Dua", fontSize = 10.sp, color = GoldHighlight) }
+            }
+        }
+    }
+
+    // 2. Per-prayer Auto Adhan Switches
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(SurfaceDark), border = BorderStroke(1.dp, CardBorder)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(if (isBn) "অটো ৫ ওয়াক্ত নামাজের আজান" else "Auto 5-Prayer Alerts", fontWeight = FontWeight.Bold, color = GoldHighlight, fontSize = 13.sp)
+            listOf(
+                Triple("Fajr", if (isBn) "ফজর" else "Fajr", settings.autoFajr),
+                Triple("Dhuhr", if (isBn) "যোহর" else "Dhuhr", settings.autoDhuhr),
+                Triple("Asr", if (isBn) "আসর" else "Asr", settings.autoAsr),
+                Triple("Maghrib", if (isBn) "মাগরিব" else "Maghrib", settings.autoMaghrib),
+                Triple("Isha", if (isBn) "ইশা" else "Isha", settings.autoIsha)
+            ).forEach { (key, lbl, on) ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(lbl, color = TextPrimary, fontSize = 13.sp)
+                    Switch(on, { en ->
+                        scope.launch {
+                            prefs.setPrayerAuto(key, en)
+                            val updated = when (key) {
+                                "Fajr" -> settings.copy(autoFajr = en)
+                                "Dhuhr" -> settings.copy(autoDhuhr = en)
+                                "Asr" -> settings.copy(autoAsr = en)
+                                "Maghrib" -> settings.copy(autoMaghrib = en)
+                                else -> settings.copy(autoIsha = en)
+                            }
+                            AlarmHelper.scheduleAllAuto(ctx, updated)
+                        }
+                    })
+                }
+            }
+        }
+    }
+
+    // 3. Auto Daily Family Dua / Tasbih Reminders
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(SurfaceDark), border = BorderStroke(1.dp, CardBorder)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(if (isBn) "পরিবারের জন্য অটো দোয়া ও তাসবিহ রিমাইন্ডার" else "Auto Daily Dua Reminders", fontWeight = FontWeight.Bold, color = GoldHighlight, fontSize = 13.sp)
+            listOf(
+                Triple("morning", if (isBn) "সকালের দোয়া (০৬:৩০)" else "Morning Dua (06:30)", settings.morningDuaEnabled),
+                Triple("tasbih", if (isBn) "তাসবিহ রিমাইন্ডার (১৫:৩০)" else "Tasbih (15:30)", settings.tasbihReminderEnabled),
+                Triple("evening", if (isBn) "সন্ধ্যার দোয়া (১৭:৩০)" else "Evening Dua (17:30)", settings.eveningDuaEnabled),
+                Triple("night", if (isBn) "রাতের দোয়া ও সূরা মুলক (২১:৩০)" else "Night Dua (21:30)", settings.nightDuaEnabled),
+                Triple("jummah", if (isBn) "জুমুআ প্রস্তুতি (শুক্রবার ১১:৩০)" else "Jummah (Fri 11:30)", settings.jummahReminderEnabled)
+            ).forEach { (key, lbl, on) ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(lbl, color = TextPrimary, fontSize = 12.sp)
+                    Switch(on, { en ->
+                        scope.launch {
+                            prefs.setFamilyReminder(key, en)
+                            val updated = when (key) {
+                                "morning" -> settings.copy(morningDuaEnabled = en)
+                                "tasbih" -> settings.copy(tasbihReminderEnabled = en)
+                                "evening" -> settings.copy(eveningDuaEnabled = en)
+                                "night" -> settings.copy(nightDuaEnabled = en)
+                                else -> settings.copy(jummahReminderEnabled = en)
+                            }
+                            AlarmHelper.scheduleAllAuto(ctx, updated)
+                        }
+                    })
+                }
+            }
+            Text(
+                if (isBn) "Redmi (MIUI) / Oppo (ColorOS): ফোনের Settings থেকে Autostart চালু এবং Battery → No restrictions দিন, নইলে ব্যাকগ্রাউন্ডে আজান বন্ধ হতে পারে।" else "Redmi/Oppo: Enable Autostart and Battery → No restrictions for reliable background Adhan.",
+                fontSize = 11.sp, color = WarnAmber
+            )
+        }
+    }
+
+    // 4. Custom Alarms
+    Button(onClick = { showAdd = true }, colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = MatteBlack), modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Rounded.AlarmAdd, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(if (isBn) "অতিরিক্ত কাস্টম অ্যালার্ম যোগ করুন" else "Add Custom Alarm", fontWeight = FontWeight.Bold)
+    }
     alarms.forEach { a ->
         Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark), border = BorderStroke(1.dp, if (a.enabled) GoldPrimary.copy(alpha = 0.4f) else CardBorder), modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
