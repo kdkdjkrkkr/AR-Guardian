@@ -61,7 +61,8 @@ fun LibraryScreen(
             listOf(
                 if (isBn) "দোয়া ও আজকার" else "Duas",
                 if (isBn) "১১৪ সূরা" else "114 Surahs",
-                if (isBn) "মাসলা-মাসায়েল" else "Masail",
+                if (isBn) "মাসলা ও হক" else "Masail & Rights",
+                if (isBn) "জ্ঞানভান্ডার" else "Encyclopedia",
                 if (isBn) "ফ্রি বই" else "Free Books"
             ).forEachIndexed { idx, lbl ->
                 FilterChip(
@@ -192,7 +193,7 @@ fun LibraryScreen(
 
             // ===== TAB 2: NAMAZ MASAIL (দৈনন্দিন নামাজের মাসলা-মাসায়েল) =====
             2 -> {
-                val filteredM = namazMasailList.filter {
+                val filteredM = (namazMasailList + familyRightsMasail).filter {
                     search.isBlank() ||
                         it.titleBn.contains(search, true) ||
                         it.titleEn.contains(search, true) ||
@@ -226,8 +227,11 @@ fun LibraryScreen(
                 }
             }
 
-            // ===== TAB 3: FREE ISLAMIC BOOKS & VERIFIED SOURCES =====
-            3 -> {
+            // ===== TAB 3: ENCYCLOPEDIA (DUROOD, 99 NAMES, HISTORY, RAMADAN/HAJJ, ZAKAT) =====
+            3 -> KnowledgeScreen(isBn = isBn, currencySymbol = settings.currencySymbol)
+
+            // ===== TAB 4: FREE ISLAMIC BOOKS & VERIFIED SOURCES =====
+            4 -> {
                 Text(
                     if (isBn) "ফ্রি ও বৈধ ইসলামিক বইয়ের নির্ভরযোগ্য উৎসসমূহ — পড়তে যেকোনো কার্ডে ট্যাপ করুন:" else "Verified free Islamic reading sources — tap any card to open:",
                     fontSize = 12.sp, color = TextSecondary

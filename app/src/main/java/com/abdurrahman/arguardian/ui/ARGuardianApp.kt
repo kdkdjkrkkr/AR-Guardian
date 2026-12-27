@@ -89,12 +89,12 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(settings.appTitle, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, color = GoldHighlight)
-                    Text(if (isBn) "পারিবারিক ও ইসলামিক সঙ্গী" else "Family & Islamic Companion", fontSize = 12.sp, color = TextSecondary)
+                    Text(if (isBn) "ইলম, ইবাদত ও জীবনের প্রশান্ত সঙ্গী" else "Islamic Knowledge & Family Companion", fontSize = 12.sp, color = TextSecondary)
                 }
                 Surface(color = CardDark, shape = RoundedCornerShape(50), border = BorderStroke(1.dp, OfflineGreen.copy(alpha = 0.45f))) {
                     Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(OfflineGreen)); Spacer(Modifier.width(4.dp))
-                        Text(if (isBn) "v2.0" else "v2.0", fontSize = 10.sp, color = OfflineGreen)
+                        Text("v3.0", fontSize = 10.sp, color = OfflineGreen)
                     }
                 }
                 IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.Settings, "Settings", tint = GoldHighlight) }
@@ -109,7 +109,7 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
                                 Column {
                                     Text(settings.displayName, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                                     Text(settings.locationLabel, fontSize = 12.sp, color = GoldHighlight)
-                                    Text("AR Guardian v2.0 • Family Edition", fontSize = 11.sp, color = TextSecondary)
+                                    Text("SAKINAH (سَكِينَة) • v3.0", fontSize = 11.sp, color = TextSecondary)
                                 }
                             }
                         }

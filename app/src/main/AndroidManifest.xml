@@ -13,9 +13,9 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@drawable/ic_launcher_placeholder"
+        android:icon="@drawable/sakinah_icon"
         android:label="@string/app_name"
-        android:roundIcon="@drawable/ic_launcher_placeholder"
+        android:roundIcon="@drawable/sakinah_icon"
         android:supportsRtl="true"
         android:theme="@style/Theme.ARGuardian">
 

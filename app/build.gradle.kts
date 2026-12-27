@@ -12,8 +12,8 @@ android {
         applicationId = "com.abdurrahman.arguardian"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "2.0.0-family"
+        versionCode = 6
+        versionName = "3.0.0-sakinah"
         vectorDrawables { useSupportLibrary = true }
     }
 

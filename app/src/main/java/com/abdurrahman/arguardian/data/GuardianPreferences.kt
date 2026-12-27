@@ -27,7 +27,7 @@ enum class DashboardCardKey(val id: String) {
 }
 
 data class GuardianSettings(
-    val appTitle: String = "AR GUARDIAN",
+    val appTitle: String = "SAKINAH",
     val displayName: String = "ABDUR RAHMAN",
     val locationLabel: String = "লাকসাম, কুমিল্লা • বাংলাদেশ",
     val latitude: Double = 23.2363,
@@ -104,7 +104,7 @@ class GuardianPreferences(private val context: Context) {
             rawHidden.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         }
         GuardianSettings(
-            appTitle = prefs[Keys.APP_TITLE] ?: "AR GUARDIAN",
+            appTitle = prefs[Keys.APP_TITLE] ?: "SAKINAH",
             displayName = prefs[Keys.DISPLAY_NAME] ?: "ABDUR RAHMAN",
             locationLabel = prefs[Keys.LOCATION_LABEL] ?: "লাকসাম, কুমিল্লা • বাংলাদেশ",
             latitude = prefs[Keys.LAT] ?: 23.2363,
@@ -138,11 +138,15 @@ class GuardianPreferences(private val context: Context) {
 
     suspend fun updateProfile(appTitle: String, displayName: String, locationLabel: String, lat: Double, lon: Double) {
         context.dataStore.edit {
-            it[Keys.APP_TITLE] = appTitle.trim().ifBlank { "AR GUARDIAN" }
+            it[Keys.APP_TITLE] = appTitle.trim().ifBlank { "SAKINAH" }
             it[Keys.DISPLAY_NAME] = displayName.trim().ifBlank { "ABDUR RAHMAN" }
             it[Keys.LOCATION_LABEL] = locationLabel.trim().ifBlank { "লাকসাম, কুমিল্লা" }
             it[Keys.LAT] = lat; it[Keys.LON] = lon
         }
+    }
+
+    suspend fun updateHijriOffset(offset: Int) {
+        context.dataStore.edit { it[Keys.HIJRI_OFFSET] = offset.coerceIn(-2, 2) }
     }
 
     suspend fun updateLanguage(lang: String) {

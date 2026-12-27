@@ -66,7 +66,8 @@ fun SalahScreen(
                 if (isBn) "নামাজ" else "Times",
                 if (isBn) "কিবলা" else "Qibla",
                 if (isBn) "তাসবিহ" else "Tasbih",
-                if (isBn) "আজান ও রিমাইন্ডার" else "Adhan & Alerts"
+                if (isBn) "আজান ও রিমাইন্ডার" else "Adhan & Alerts",
+                if (isBn) "ক্যালেন্ডার" else "Calendar"
             ).forEachIndexed { idx, lbl ->
                 FilterChip(
                     subTab == idx,
@@ -81,6 +82,7 @@ fun SalahScreen(
             1 -> QiblaCompassTab(settings, isBn)
             2 -> TasbihTab(db, isBn)
             3 -> AlarmsTab(db, settings, prefs, isBn)
+            4 -> CalendarScreen(settings, prefs, isBn)
         }
     }
 }
