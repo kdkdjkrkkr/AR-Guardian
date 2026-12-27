@@ -27,30 +27,10 @@ fun ARGuardianTheme(
     content: @Composable () -> Unit
 ) {
     val typography = Typography(
-        headlineSmall = TextStyle(
-            fontSize = (22f * fontScale).sp,
-            fontWeight = FontWeight.Bold,
-            color = TextPrimary
-        ),
-        titleMedium = TextStyle(
-            fontSize = (16f * fontScale).sp,
-            fontWeight = FontWeight.SemiBold,
-            color = TextPrimary
-        ),
-        bodyMedium = TextStyle(
-            fontSize = (14f * fontScale).sp,
-            fontWeight = FontWeight.Normal,
-            color = TextSecondary
-        ),
-        labelSmall = TextStyle(
-            fontSize = (11f * fontScale).sp,
-            fontWeight = FontWeight.Medium,
-            color = GoldHighlight
-        )
+        headlineSmall = TextStyle(fontSize = (22f * fontScale).sp, fontWeight = FontWeight.Bold, color = TextPrimary),
+        titleMedium = TextStyle(fontSize = (16f * fontScale).sp, fontWeight = FontWeight.SemiBold, color = TextPrimary),
+        bodyMedium = TextStyle(fontSize = (14f * fontScale).sp, fontWeight = FontWeight.Normal, color = TextSecondary),
+        labelSmall = TextStyle(fontSize = (11f * fontScale).sp, fontWeight = FontWeight.Medium, color = GoldHighlight)
     )
-    MaterialTheme(
-        colorScheme = ARGuardianColorScheme,
-        typography = typography,
-        content = content
-    )
+    MaterialTheme(colorScheme = ARGuardianColorScheme, typography = typography, content = content)
 }

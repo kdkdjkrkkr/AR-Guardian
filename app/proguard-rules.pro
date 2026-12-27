@@ -1,1 +1,1 @@
-# Phase 1 default rules
+# AR Guardian Proguard rules
