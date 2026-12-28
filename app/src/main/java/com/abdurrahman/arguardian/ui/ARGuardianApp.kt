@@ -65,15 +65,15 @@ import java.time.chrono.HijrahDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private const val CURRENT_APP_VERSION = "6.1.0"
+private const val CURRENT_APP_VERSION = "6.2.0"
 
 private data class NavItem(val icon: ImageVector, val bn: String, val en: String)
 private val navItems = listOf(
     NavItem(Icons.Rounded.Home, "হোম", "Home"),
-    NavItem(Icons.Rounded.EditNote, "নোট", "Notes"),
-    NavItem(Icons.Rounded.MenuBook, "লাইব্রেরি", "Library"),
+    NavItem(Icons.Rounded.AutoStories, "কুরআন", "Quran"),
     NavItem(Icons.Rounded.Mosque, "নামাজ", "Salah"),
-    NavItem(Icons.Rounded.Dashboard, "হাব", "Hub")
+    NavItem(Icons.Rounded.MenuBook, "লাইব্রেরি", "Library"),
+    NavItem(Icons.Rounded.Apps, "টুলস", "Tools")
 )
 
 @Composable
@@ -99,6 +99,7 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
     val scope = rememberCoroutineScope()
     val isBn = settings.language != "en"
     var tabIdx by rememberSaveable { mutableIntStateOf(0) }
+    var activeSurah by remember { mutableStateOf<SurahInfo?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var showPhoto by remember { mutableStateOf(false) }
     var quoteIdx by rememberSaveable { mutableIntStateOf(0) }
@@ -170,6 +171,7 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
                         onClick = { tabIdx = idx },
                         icon = { Icon(item.icon, lbl) },
                         label = { Text(lbl, fontSize = 11.sp) },
+                        alwaysShowLabel = true,
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = OnPrimaryColor,
                             selectedTextColor = GoldHighlight,
@@ -194,7 +196,7 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
                 Surface(color = CardDark, shape = RoundedCornerShape(50), border = BorderStroke(1.dp, OfflineGreen.copy(alpha = 0.45f))) {
                     Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(OfflineGreen)); Spacer(Modifier.width(4.dp))
-                        Text("v6.1", fontSize = 10.sp, color = OfflineGreen)
+                        Text("v6.2", fontSize = 10.sp, color = OfflineGreen)
                     }
                 }
                 IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.Settings, "Settings", tint = GoldHighlight) }
@@ -238,83 +240,28 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
             }
 
             when (tabIdx) {
-                0 -> settings.cardOrder.filter { it.id !in settings.hiddenCards }.forEach { ck ->
-                    when (ck) {
-                        DashboardCardKey.PROFILE -> Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(CardDark), border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.35f))) {
-                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                ProfileAvatar(
-                                    avatarPath = settings.avatarPath,
-                                    modifier = Modifier.size(76.dp).clip(CircleShape).border(2.dp, GoldPrimary, CircleShape).clickable { showPhoto = true }
-                                )
-                                Spacer(Modifier.width(14.dp))
-                                Column {
-                                    Text(settings.displayName, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                                    Text(settings.locationLabel, fontSize = 12.sp, color = GoldHighlight)
-                                    Text("SAKINAH (سَكِينَة) • v6.1", fontSize = 11.sp, color = TextSecondary)
-                                }
-                            }
-                        }
-                        DashboardCardKey.CLOCK_PRAYER -> {
-                            var now by remember { mutableStateOf(LocalDateTime.now()) }
-                            LaunchedEffect(Unit) { while (true) { now = LocalDateTime.now(); delay(1000L) } }
-                            val sch = remember(now.toLocalDate(), settings.latitude, settings.longitude, settings.calcMethod, settings.hanafiAsr) { PrayerMath.calculate(now.toLocalDate(), settings.latitude, settings.longitude, settings.calcMethod, settings.hanafiAsr) }
-                            val next = remember(now, sch) { PrayerMath.nextPrayer(now, sch) }
-                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(CardDark), border = BorderStroke(1.dp, CardBorder)) {
-                                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Column {
-                                        Text(fmtNum(now.format(DateTimeFormatter.ofPattern("hh:mm:ss a", Locale.ENGLISH)), isBn), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = GoldHighlight)
-                                        Text(fmtNum(DateTimeFormatter.ofPattern("dd MMM yyyy 'AH'", Locale.ENGLISH).format(HijrahDate.from(now.toLocalDate().plusDays(settings.hijriOffsetDays.toLong()))), isBn), fontSize = 12.sp, color = GoldPrimary)
-                                    }
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text(if (isBn) "পরবর্তী: ${next.nameBn}" else "Next: ${next.nameEn}", fontSize = 12.sp, color = TextSecondary)
-                                        Text(fmtNum(next.remainingText, isBn), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OfflineGreen)
-                                    }
-                                }
-                            }
-                        }
-                        DashboardCardKey.SYSTEM_STATUS -> {
-                            val st = rememberDeviceStatus()
-                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(CardDark), border = BorderStroke(1.dp, CardBorder)) {
-                                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(if (st.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd, null, tint = OfflineGreen, modifier = Modifier.size(18.dp))
-                                        Text(" ${fmtNum(st.batteryPercent.toString(), isBn)}%", color = TextPrimary, fontSize = 12.sp)
-                                        Spacer(Modifier.width(12.dp))
-                                        Icon(if (st.isDeviceOnline) Icons.Rounded.Wifi else Icons.Rounded.WifiOff, null, tint = GoldHighlight, modifier = Modifier.size(16.dp))
-                                        Text(if (st.isDeviceOnline) (if (isBn) " নেট আছে" else " Online") else (if (isBn) " অফলাইন" else " Offline"), color = TextSecondary, fontSize = 12.sp)
-                                    }
-                                    TextButton(onClick = { showSettings = true }) { Text(if (isBn) "সাজান" else "Customize", color = GoldHighlight, fontSize = 11.sp) }
-                                }
-                            }
-                        }
-                        DashboardCardKey.QUICK_STATS -> {
-                            val (n, s, w) = remember(statsKey) { db.getQuickCounts() }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(Triple(if (isBn) "নোট" else "Notes", n, 1), Triple(if (isBn) "পড়া" else "Study", s, 4), Triple(if (isBn) "কাজ" else "Work", w, 4)).forEach { (l, v, dest) ->
-                                    Card(Modifier.weight(1f).clickable { tabIdx = dest }, colors = CardDefaults.cardColors(SurfaceDark), border = BorderStroke(1.dp, CardBorder)) {
-                                        Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(fmtNum(v.toString(), isBn), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = GoldHighlight); Text(l, fontSize = 11.sp, color = TextSecondary) }
-                                    }
-                                }
-                            }
-                        }
-                        DashboardCardKey.REMINDER -> {
-                            val q = dailyQuotes[quoteIdx % dailyQuotes.size]
-                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(CardDark), border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.25f))) {
-                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text(if (isBn) q.tagBn else q.tagEn, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GoldPrimary)
-                                        IconButton(onClick = { quoteIdx = (quoteIdx + 1) % dailyQuotes.size }, Modifier.size(26.dp)) { Icon(Icons.Rounded.Refresh, null, tint = GoldHighlight, modifier = Modifier.size(16.dp)) }
-                                    }
-                                    Text(if (isBn) q.bn else q.en, fontSize = 13.sp, lineHeight = 19.sp, color = TextPrimary)
-                                }
-                            }
-                        }
-                    }
-                }
-                1 -> NotesVaultScreen(db, vaultDb, isBn) { statsKey++ }
-                2 -> LibraryScreen(db, settings, prefs, isBn)
-                3 -> SalahScreen(db, settings, prefs, isBn)
-                4 -> HubScreen(db, settings, isBn) { statsKey++ }
+                0 -> HomeScreen(
+                    db = db,
+                    settings = settings,
+                    isBn = isBn,
+                    onOpenQuran = { activeSurah = null; tabIdx = 1 },
+                    onOpenLastRead = { surah -> activeSurah = surah; tabIdx = 1 },
+                    onOpenSalah = { tabIdx = 2 },
+                    onOpenLibraryDuas = { tabIdx = 3 },
+                    onOpenTools = { tabIdx = 4 },
+                    onOpenSettings = { showSettings = true }
+                )
+                1 -> QuranHubScreen(
+                    db = db,
+                    settings = settings,
+                    prefs = prefs,
+                    isBn = isBn,
+                    openSurah = activeSurah,
+                    onSelectSurah = { activeSurah = it }
+                )
+                2 -> SalahScreen(db, settings, prefs, isBn)
+                3 -> LibraryScreen(db, settings, prefs, isBn)
+                4 -> ToolsHubScreen(db, vaultDb, settings, prefs, isBn) { statsKey++ }
             }
         }
     }
@@ -466,6 +413,20 @@ private fun SettingsSheet(
                             Text(if (isBn) "কম RAM ফোনের জন্য স্প্ল্যাশ ও ডায়নামিক স্কাই বন্ধ রাখে" else "Disables splash & dynamic sky for smoother speed", color = TextSecondary, fontSize = 10.sp)
                         }
                         Switch(settings.reducedMotion, { scope.launch { prefs.updateReducedMotion(it) } })
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (isBn) "সহজ মোড (Easy Mode)" else "Easy Mode (Elders)", color = TextPrimary, fontSize = 12.sp)
+                            Text(if (isBn) "বড় লেখা, বড় বাটন ও পরিষ্কার ভিউ" else "Bigger text, bigger buttons & simpler view", color = TextSecondary, fontSize = 10.sp)
+                        }
+                        Switch(settings.easyMode, { scope.launch { prefs.updateEasyMode(it) } })
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (isBn) "মুসাফির / কসর মোড" else "Musafir / Qasr Mode", color = TextPrimary, fontSize = 12.sp)
+                            Text(if (isBn) "সফরে থাকলে হোম পেজে ২ রাকাত কসর দেখাবে" else "Shows 2-rakat Qasr reminder on Home", color = TextSecondary, fontSize = 10.sp)
+                        }
+                        Switch(settings.musafirMode, { scope.launch { prefs.updateMusafirMode(it) } })
                     }
                 }
             }
@@ -691,41 +652,84 @@ private fun SettingsSheet(
 
     if (showDistricts) {
         var q by remember { mutableStateOf("") }
+        var pickedDistrict by remember { mutableStateOf<BdDistrict?>(null) }
         val filtered = remember(q) {
             if (q.isBlank()) bdDistricts64 else bdDistricts64.filter {
                 it.nameBn.contains(q.trim(), ignoreCase = true) || it.nameEn.contains(q.trim(), ignoreCase = true)
             }
         }
-        Dialog(onDismissRequest = { showDistricts = false }) {
-            Card(Modifier.fillMaxWidth().fillMaxHeight(0.75f), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(SurfaceDark), border = BorderStroke(1.dp, GoldPrimary)) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (isBn) "বাংলাদেশের ৬৪ জেলা" else "64 Districts of Bangladesh", color = GoldHighlight, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    OutlinedTextField(q, { q = it }, placeholder = { Text(if (isBn) "জেলার নাম লিখুন..." else "Search district...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    LazyColumn(Modifier.weight(1f)) {
-                        items(filtered) { d ->
-                            Row(
-                                Modifier.fillMaxWidth().clickable {
-                                    loc = if (isBn) d.labelBn else d.labelEn
-                                    lat = d.lat.toString()
-                                    lon = d.lon.toString()
-                                    scope.launch { prefs.updateLocationOnly(loc, d.lat, d.lon) }
-                                    showDistricts = false
-                                    Toast.makeText(ctx, if (isBn) "সিলেক্ট হয়েছে: ${d.nameBn}" else "Selected: ${d.nameEn}", Toast.LENGTH_SHORT).show()
-                                }.padding(vertical = 10.dp, horizontal = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(if (isBn) d.nameBn else d.nameEn, color = TextPrimary, fontSize = 13.sp)
-                                Text(if (isBn) d.nameEn else d.nameBn, color = TextSecondary, fontSize = 11.sp)
+        AlertDialog(
+            onDismissRequest = { showDistricts = false; pickedDistrict = null },
+            containerColor = SurfaceDark,
+            title = {
+                Text(
+                    if (pickedDistrict == null) (if (isBn) "৬৪ জেলা নির্বাচন করুন" else "Select District (64)")
+                    else (if (isBn) "${pickedDistrict!!.nameBn} — উপজেলা / থানা" else "${pickedDistrict!!.nameEn} — Upazila / Thana"),
+                    color = GoldHighlight,
+                    fontSize = 16.sp
+                )
+            },
+            text = {
+                Column(Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (pickedDistrict == null) {
+                        OutlinedTextField(
+                            value = q,
+                            onValueChange = { q = it },
+                            placeholder = { Text(if (isBn) "জেলা খুঁজুন..." else "Search district...") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        LazyColumn(Modifier.fillMaxWidth()) {
+                            items(filtered) { d ->
+                                Row(
+                                    Modifier.fillMaxWidth().clickable { pickedDistrict = d }.padding(vertical = 10.dp, horizontal = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(if (isBn) "${d.nameBn} (${d.nameEn})" else d.nameEn, color = TextPrimary, fontSize = 13.sp)
+                                    Icon(Icons.Rounded.ChevronRight, null, tint = GoldHighlight, modifier = Modifier.size(18.dp))
+                                }
                             }
-                            HorizontalDivider(color = CardBorder)
+                        }
+                    } else {
+                        val upzList = remember(pickedDistrict) { upazilasForDistrict(pickedDistrict!!) }
+                        LazyColumn(Modifier.fillMaxWidth()) {
+                            items(upzList) { u ->
+                                Row(
+                                    Modifier.fillMaxWidth().clickable {
+                                        val d = pickedDistrict!!
+                                        val newLabel = if (isBn) "${u.nameBn}, ${d.nameBn}" else "${u.nameEn}, ${d.nameEn}"
+                                        lat = "%.4f".format(Locale.ENGLISH, d.lat + u.latOffset)
+                                        lon = "%.4f".format(Locale.ENGLISH, d.lon + u.lonOffset)
+                                        loc = newLabel
+                                        scope.launch { prefs.updateLocationOnly(newLabel, d.lat + u.latOffset, d.lon + u.lonOffset) }
+                                        pickedDistrict = null
+                                        showDistricts = false
+                                    }.padding(vertical = 10.dp, horizontal = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(if (isBn) "${u.nameBn} (${u.nameEn})" else u.nameEn, color = TextPrimary, fontSize = 13.sp)
+                                    Icon(Icons.Rounded.Check, null, tint = OfflineGreen, modifier = Modifier.size(16.dp))
+                                }
+                            }
                         }
                     }
-                    TextButton(onClick = { showDistricts = false }, modifier = Modifier.align(Alignment.End)) {
-                        Text(if (isBn) "বন্ধ করুন" else "Close", color = GoldHighlight)
+                }
+            },
+            confirmButton = {
+                if (pickedDistrict != null) {
+                    TextButton(onClick = { pickedDistrict = null }) {
+                        Text(if (isBn) "← জেলা তালিকা" else "← Districts", color = GoldHighlight)
                     }
                 }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDistricts = false; pickedDistrict = null }) {
+                    Text(if (isBn) "বন্ধ" else "Close", color = TextSecondary)
+                }
             }
-        }
+        )
     }
 }
 

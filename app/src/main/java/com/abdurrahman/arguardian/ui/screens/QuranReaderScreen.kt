@@ -1,7 +1,9 @@
 package com.abdurrahman.arguardian.ui.screens
 
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -34,7 +36,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class QuranAyah(val number: Int, val arabic: String, val bengali: String)
+data class QuranAyah(val number: Int, val arabic: String, val bengali: String, val footnotes: String = "")
 
 private val qariOptions = listOf(
     "ar.alafasy" to "Alafasy",
@@ -56,6 +58,10 @@ fun QuranReaderScreen(
     var ayahs by remember(surah.number) { mutableStateOf<List<QuranAyah>>(emptyList()) }
     var loading by remember(surah.number) { mutableStateOf(true) }
     var errorMsg by remember(surah.number) { mutableStateOf<String?>(null) }
+    var showArabicInTranslation by remember { mutableStateOf(true) }
+
+    // 3-Mode Reading Switch: 0 = Reading Only (Arabic), 1 = Translation, 2 = Tafsir & Study
+    val mode = settings.quranReadingMode
 
     // Streaming audio state (online only, NO download option)
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
@@ -95,9 +101,7 @@ fun QuranReaderScreen(
         loading = true
         errorMsg = null
         ayahs = emptyList()
-        val loaded = withContext(Dispatchers.IO) {
-            loadSurahAyahs(ctx, surah.number)
-        }
+        val loaded = withContext(Dispatchers.IO) { loadSurahAyahs(ctx, surah.number) }
         if (loaded.isNotEmpty()) {
             ayahs = loaded
             prefs.updateLastRead(surah.number, 1)
@@ -131,13 +135,9 @@ fun QuranReaderScreen(
                     it.start()
                     isPlaying = true
                 }
-                setOnCompletionListener {
-                    isPlaying = false
-                    posMs = 0
-                }
+                setOnCompletionListener { isPlaying = false; posMs = 0 }
                 setOnErrorListener { _, _, _ ->
-                    isBuffering = false
-                    isPlaying = false
+                    isBuffering = false; isPlaying = false
                     audioErr = if (isBn) "অডিও চালু করা যায়নি। ইন্টারনেট সংযোগ দেখুন।" else "Could not stream audio. Check internet."
                     true
                 }
@@ -165,6 +165,32 @@ fun QuranReaderScreen(
             Text(surah.nameAr, fontSize = 22.sp, color = TextPrimary, fontWeight = FontWeight.Bold)
         }
 
+        // 3-Mode Reading Switcher
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(
+                0 to (if (isBn) "রিডিং মোড (শুধু আরবি)" else "Reading (Arabic)"),
+                1 to (if (isBn) "অর্থসহ" else "Translation"),
+                2 to (if (isBn) "তাফসীর ও স্টাডি" else "Tafsir & Study")
+            ).forEach { (id, lbl) ->
+                FilterChip(
+                    selected = mode == id,
+                    onClick = { scope.launch { prefs.updateQuranReadingMode(id) } },
+                    label = { Text(lbl, fontSize = 11.sp) },
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = OnPrimaryColor)
+                )
+            }
+        }
+
+        if (mode == 1) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(if (isBn) "আরবি আয়াত দেখান" else "Show Arabic text", fontSize = 11.sp, color = TextSecondary)
+                Switch(showArabicInTranslation, { showArabicInTranslation = it })
+            }
+        }
+
         // Online Audio Player Card (Streaming only, no download button)
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(CardDark), border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.35f))) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -176,7 +202,7 @@ fun QuranReaderScreen(
                                 selected = settings.selectedQari == id,
                                 onClick = { scope.launch { prefs.updateQari(id) } },
                                 label = { Text(lbl, fontSize = 10.sp) },
-                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = MatteBlack)
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = OnPrimaryColor)
                             )
                         }
                     }
@@ -224,11 +250,55 @@ fun QuranReaderScreen(
             Slider(
                 value = settings.quranFontSize,
                 onValueChange = { scope.launch { prefs.updateQuranFontSize(it) } },
-                valueRange = 16f..34f,
+                valueRange = 16f..36f,
                 modifier = Modifier.width(180.dp),
                 colors = SliderDefaults.colors(thumbColor = GoldPrimary, activeTrackColor = GoldPrimary)
             )
             Text(fmtNum(settings.quranFontSize.toInt().toString(), isBn), fontSize = 11.sp, color = GoldHighlight)
+        }
+
+        // Mode 2 authentic info banner & online fetch button for QuranEnc footnotes/tafsir
+        if (mode == 2) {
+            Card(
+                Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(GoldPrimary.copy(alpha = 0.10f)),
+                border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.4f))
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        if (isBn) "তাফসীর, শানে নুজুল ও শিক্ষা (প্রামাণিক নীতি)" else "Tafsir & Study (Verified Sources Only)",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = GoldHighlight
+                    )
+                    Text(
+                        if (isBn) "নির্ভরযোগ্যতা রক্ষায় কোনো বানানো শানে নুজুল বা তাফসীর যোগ করা হয়নি। নিচের বাটনে ট্যাপ করলে QuranEnc (Al-Mukhtasar) থেকে সংক্ষিপ্ত ব্যাখ্যা ও টীকা অনলাইন থেকে লোড করে অফলাইনে ক্যাশ হবে।" else "No fabricated tafsir or asbab al-nuzul is included. Tap below to fetch verified QuranEnc (Al-Mukhtasar) notes and cache them offline.",
+                        fontSize = 11.sp,
+                        color = TextSecondary,
+                        lineHeight = 16.sp
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            scope.launch {
+                                loading = true
+                                val fetched = withContext(Dispatchers.IO) { fetchAndCacheSurah(ctx, surah.number) }
+                                if (fetched.isNotEmpty()) ayahs = fetched
+                                loading = false
+                            }
+                        }) {
+                            Text(if (isBn) "তাফসীর টীকা লোড করুন" else "Load QuranEnc Notes", fontSize = 11.sp, color = GoldHighlight)
+                        }
+                        OutlinedButton(onClick = {
+                            try {
+                                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://quranenc.com/en/browse/bengali_mokhtasar/${surah.number}")))
+                            } catch (_: Exception) {}
+                        }) {
+                            Text(if (isBn) "বিস্তারিত তাফসীর" else "Full Tafsir", fontSize = 11.sp, color = GoldPrimary)
+                        }
+                    }
+                }
+            }
         }
 
         // Content
@@ -249,8 +319,29 @@ fun QuranReaderScreen(
                                 loading = false
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = MatteBlack)
+                        colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = OnPrimaryColor)
                     ) { Text(if (isBn) "আবার চেষ্টা করুন" else "Retry") }
+                }
+            }
+            mode == 0 -> {
+                // Pure Arabic Reading Mode (Mushaf-style flow)
+                Card(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(CardDark),
+                    border = BorderStroke(1.dp, CardBorder)
+                ) {
+                    val combinedArabic = remember(ayahs, isBn) {
+                        ayahs.joinToString("  ") { "${it.arabic} ﴿${fmtNum(it.number.toString(), isBn)}﴾" }
+                    }
+                    Text(
+                        combinedArabic,
+                        fontSize = settings.quranFontSize.sp,
+                        lineHeight = (settings.quranFontSize * 1.9f).sp,
+                        color = TextPrimary,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.fillMaxWidth().padding(18.dp)
+                    )
                 }
             }
             else -> {
@@ -267,15 +358,30 @@ fun QuranReaderScreen(
                                     Text(if (isBn) "পড়ার চিহ্ন" else "Mark", fontSize = 10.sp, color = GoldMuted)
                                 }
                             }
-                            Text(
-                                a.arabic,
-                                fontSize = settings.quranFontSize.sp,
-                                lineHeight = (settings.quranFontSize * 1.65f).sp,
-                                color = TextPrimary,
-                                textAlign = TextAlign.End,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Text(a.bengali, fontSize = 14.sp, lineHeight = 22.sp, color = TextSecondary)
+                            if (mode == 2 || showArabicInTranslation) {
+                                Text(
+                                    a.arabic,
+                                    fontSize = settings.quranFontSize.sp,
+                                    lineHeight = (settings.quranFontSize * 1.65f).sp,
+                                    color = TextPrimary,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            Text(a.bengali, fontSize = 14.sp, lineHeight = 22.sp, color = if (mode == 1 && !showArabicInTranslation) TextPrimary else TextSecondary)
+                            if (mode == 2) {
+                                Surface(color = SurfaceDark, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(if (isBn) "সংক্ষিপ্ত ব্যাখ্যা / তাফসীর:" else "Brief Tafsir / Footnotes:", fontSize = 10.sp, color = GoldPrimary, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            if (a.footnotes.isNotBlank()) a.footnotes else (if (isBn) "এই আয়াতের আলাদা টীকা লোড করা নেই। ওপরে 'তাফসীর টীকা লোড করুন' বা 'বিস্তারিত তাফসীর' বাটনে ট্যাপ করুন।" else "No cached footnote for this ayah. Tap 'Load QuranEnc Notes' or 'Full Tafsir' above."),
+                                            fontSize = 12.sp,
+                                            lineHeight = 18.sp,
+                                            color = if (a.footnotes.isNotBlank()) TextPrimary else TextSecondary
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -309,7 +415,7 @@ private fun parseCompactJson(raw: String): List<QuranAyah> {
         val arr = JSONArray(raw)
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            QuranAyah(o.optInt("a", i + 1), o.optString("ar", ""), o.optString("bn", ""))
+            QuranAyah(o.optInt("a", i + 1), o.optString("ar", ""), o.optString("bn", ""), o.optString("fn", ""))
         }
     } catch (_: Exception) {
         emptyList()
@@ -317,20 +423,20 @@ private fun parseCompactJson(raw: String): List<QuranAyah> {
 }
 
 private fun loadSurahAyahs(context: android.content.Context, surahNumber: Int): List<QuranAyah> {
-    // 1. Check bundled APK asset (offline)
+    // 1. Check local cache first (so fetched QuranEnc footnotes/tafsir persist offline!)
+    val cacheFile = File(context.filesDir, "quran_cache/$surahNumber.json")
+    if (cacheFile.exists()) {
+        val list = parseCompactJson(cacheFile.readText(Charsets.UTF_8))
+        if (list.isNotEmpty()) return list
+    }
+
+    // 2. Check bundled APK asset (offline)
     try {
         context.assets.open("quran/$surahNumber.json").bufferedReader(Charsets.UTF_8).use { r ->
             val list = parseCompactJson(r.readText())
             if (list.isNotEmpty()) return list
         }
     } catch (_: Exception) { }
-
-    // 2. Check local cache
-    val cacheFile = File(context.filesDir, "quran_cache/$surahNumber.json")
-    if (cacheFile.exists()) {
-        val list = parseCompactJson(cacheFile.readText(Charsets.UTF_8))
-        if (list.isNotEmpty()) return list
-    }
 
     // 3. Fallback online fetch + cache
     return fetchAndCacheSurah(context, surahNumber)
@@ -342,7 +448,7 @@ private fun fetchAndCacheSurah(context: android.content.Context, surahNumber: In
         val conn = (url.openConnection() as HttpURLConnection).apply {
             connectTimeout = 10000
             readTimeout = 15000
-            setRequestProperty("User-Agent", "AR-Guardian-Family-App/2.0")
+            setRequestProperty("User-Agent", "SAKINAH-Family-App/6.2")
         }
         if (conn.responseCode != 200) return emptyList()
         val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -354,8 +460,9 @@ private fun fetchAndCacheSurah(context: android.content.Context, surahNumber: In
             val a = item.optString("aya", (i + 1).toString()).toIntOrNull() ?: (i + 1)
             val ar = item.optString("arabic_text", "")
             val bn = item.optString("translation", "")
-            list.add(QuranAyah(a, ar, bn))
-            compact.put(JSONObject().put("a", a).put("ar", ar).put("bn", bn))
+            val fn = item.optString("footnotes", "")
+            list.add(QuranAyah(a, ar, bn, fn))
+            compact.put(JSONObject().put("a", a).put("ar", ar).put("bn", bn).put("fn", fn))
         }
         val dir = File(context.filesDir, "quran_cache")
         dir.mkdirs()

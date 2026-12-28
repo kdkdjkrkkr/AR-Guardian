@@ -74,7 +74,11 @@ data class GuardianSettings(
     // v6.1 Theme Engine & Performance settings
     val themeMode: String = "DARK",
     val themePalette: String = "ROYAL_OLIVE",
-    val reducedMotion: Boolean = false
+    val reducedMotion: Boolean = false,
+    // v6.2 UX, Easy Mode, Quran 3-Mode & Musafir settings
+    val easyMode: Boolean = false,
+    val quranReadingMode: Int = 1, // 0 = Arabic Only, 1 = Translation, 2 = Tafsir & Study
+    val musafirMode: Boolean = false
 )
 
 class GuardianPreferences(private val context: Context) {
@@ -124,6 +128,9 @@ class GuardianPreferences(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val THEME_PALETTE = stringPreferencesKey("theme_palette")
         val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
+        val EASY_MODE = booleanPreferencesKey("easy_mode")
+        val QURAN_READING_MODE = intPreferencesKey("quran_reading_mode")
+        val MUSAFIR_MODE = booleanPreferencesKey("musafir_mode")
     }
 
     val settingsFlow: Flow<GuardianSettings> = context.dataStore.data.map { prefs ->
@@ -179,7 +186,10 @@ class GuardianPreferences(private val context: Context) {
             lastBackupMillis = prefs[Keys.LAST_BACKUP_MS] ?: 0L,
             themeMode = prefs[Keys.THEME_MODE] ?: "DARK",
             themePalette = prefs[Keys.THEME_PALETTE] ?: "ROYAL_OLIVE",
-            reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false
+            reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
+            easyMode = prefs[Keys.EASY_MODE] ?: false,
+            quranReadingMode = prefs[Keys.QURAN_READING_MODE] ?: 1,
+            musafirMode = prefs[Keys.MUSAFIR_MODE] ?: false
         )
     }
 
@@ -335,5 +345,17 @@ class GuardianPreferences(private val context: Context) {
 
     suspend fun updateFontScale(scale: Float) {
         context.dataStore.edit { it[Keys.FONT_SCALE] = scale.coerceIn(0.85f, 1.35f) }
+    }
+
+    suspend fun updateEasyMode(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.EASY_MODE] = enabled }
+    }
+
+    suspend fun updateQuranReadingMode(mode: Int) {
+        context.dataStore.edit { it[Keys.QURAN_READING_MODE] = mode.coerceIn(0, 2) }
+    }
+
+    suspend fun updateMusafirMode(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.MUSAFIR_MODE] = enabled }
     }
 }

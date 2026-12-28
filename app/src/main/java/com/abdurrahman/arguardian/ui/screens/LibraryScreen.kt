@@ -60,11 +60,8 @@ fun LibraryScreen(
         ) {
             listOf(
                 if (isBn) "দোয়া ও আজকার" else "Duas",
-                if (isBn) "১১৪ সূরা" else "114 Surahs",
-                if (isBn) "মাসলা ও হক" else "Masail & Rights",
+                if (isBn) "হাদিস ও মাসায়েল" else "Hadith & Masail",
                 if (isBn) "জ্ঞানভান্ডার" else "Encyclopedia",
-                if (isBn) "মাস্টার হাব" else "Master",
-                if (isBn) "আরও টুলস" else "More",
                 if (isBn) "ফ্রি বই" else "Free Books"
             ).forEachIndexed { idx, lbl ->
                 FilterChip(
@@ -73,13 +70,13 @@ fun LibraryScreen(
                     label = { Text(lbl, fontSize = 11.sp) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = GoldPrimary,
-                        selectedLabelColor = MatteBlack
+                        selectedLabelColor = OnPrimaryColor
                     )
                 )
             }
         }
 
-        if (subTab in 0..2) {
+        if (subTab in 0..1) {
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
@@ -104,7 +101,7 @@ fun LibraryScreen(
                             label = { Text(if (isBn) bnLbl else key, fontSize = 10.sp) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = GoldMuted,
-                                selectedLabelColor = MatteBlack
+                                selectedLabelColor = OnPrimaryColor
                             )
                         )
                     }
@@ -149,8 +146,7 @@ fun LibraryScreen(
                 }
             }
 
-            // ===== TAB 1: CLICKABLE 114 SURAHS -> QURAN READER =====
-            1 -> {
+            99 -> {
                 val lastS = all114Surahs.find { it.number == settings.lastReadSurah }
                 if (lastS != null && search.isBlank()) {
                     Card(
@@ -193,8 +189,8 @@ fun LibraryScreen(
                 }
             }
 
-            // ===== TAB 2: NAMAZ MASAIL (দৈনন্দিন নামাজের মাসলা-মাসায়েল) =====
-            2 -> {
+            // ===== TAB 1: HADITH & MASAIL =====
+            1 -> {
                 val filteredM = (namazMasailList + familyRightsMasail).filter {
                     search.isBlank() ||
                         it.titleBn.contains(search, true) ||
@@ -229,13 +225,12 @@ fun LibraryScreen(
                 }
             }
 
-            // ===== TAB 3: ENCYCLOPEDIA (DUROOD, 99 NAMES, HISTORY, RAMADAN/HAJJ, ZAKAT) =====
-            3 -> KnowledgeScreen(isBn = isBn, currencySymbol = settings.currencySymbol)
+            // ===== TAB 2: ENCYCLOPEDIA =====
+            2 -> KnowledgeScreen(isBn = isBn, currencySymbol = settings.currencySymbol)
 
             // ===== TAB 4: FREE ISLAMIC BOOKS & VERIFIED SOURCES =====
-            4 -> MasterSuiteScreen(settings, isBn)
-            5 -> ExtendedFeaturesScreen(settings, isBn)
-            6 -> {
+            // ===== TAB 3: FREE BOOKS =====
+            3 -> {
                 Text(
                     if (isBn) "ফ্রি ও বৈধ ইসলামিক বইয়ের নির্ভরযোগ্য উৎসসমূহ — পড়তে যেকোনো কার্ডে ট্যাপ করুন:" else "Verified free Islamic reading sources — tap any card to open:",
                     fontSize = 12.sp, color = TextSecondary

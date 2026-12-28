@@ -243,7 +243,7 @@ class GuardianDatabase(context: Context) : SQLiteOpenHelper(context, "guardian_m
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
                     val subject = o.optString("subject", "General").ifBlank { "General" }
-                    val title = o.optString("title", "").ifBlank { continue }
+                    val title = o.optString("title", ""); if (title.isBlank()) continue
                     val done = o.optBoolean("done", false)
                     wdb.insert("study_tasks", null, ContentValues().apply {
                         put("subject", subject)
@@ -258,7 +258,7 @@ class GuardianDatabase(context: Context) : SQLiteOpenHelper(context, "guardian_m
             root.optJSONArray("work")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
-                    val title = o.optString("title", "").ifBlank { continue }
+                    val title = o.optString("title", ""); if (title.isBlank()) continue
                     val client = o.optString("client", "Client").ifBlank { "Client" }
                     val amount = o.optDouble("amount", 0.0)
                     val stage = o.optString("stage", "Pending").ifBlank { "Pending" }
@@ -277,7 +277,7 @@ class GuardianDatabase(context: Context) : SQLiteOpenHelper(context, "guardian_m
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
                     val type = o.optString("type", "Expense").ifBlank { "Expense" }
-                    val title = o.optString("title", "").ifBlank { continue }
+                    val title = o.optString("title", ""); if (title.isBlank()) continue
                     val amount = o.optDouble("amount", 0.0)
                     wdb.insert("finance_tx", null, ContentValues().apply {
                         put("type", type)
