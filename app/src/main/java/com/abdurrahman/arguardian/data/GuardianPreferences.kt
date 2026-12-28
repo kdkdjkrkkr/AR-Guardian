@@ -70,7 +70,11 @@ data class GuardianSettings(
     val fajrFadeIn: Boolean = true,
     val sepiaTheme: Boolean = false,
     val monthlyBackupReminder: Boolean = true,
-    val lastBackupMillis: Long = 0L
+    val lastBackupMillis: Long = 0L,
+    // v6.1 Theme Engine & Performance settings
+    val themeMode: String = "DARK",
+    val themePalette: String = "ROYAL_OLIVE",
+    val reducedMotion: Boolean = false
 )
 
 class GuardianPreferences(private val context: Context) {
@@ -117,6 +121,9 @@ class GuardianPreferences(private val context: Context) {
         val SEPIA_THEME = booleanPreferencesKey("sepia_theme")
         val MONTHLY_BACKUP_REM = booleanPreferencesKey("monthly_backup_rem")
         val LAST_BACKUP_MS = longPreferencesKey("last_backup_ms")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val THEME_PALETTE = stringPreferencesKey("theme_palette")
+        val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
     }
 
     val settingsFlow: Flow<GuardianSettings> = context.dataStore.data.map { prefs ->
@@ -169,7 +176,10 @@ class GuardianPreferences(private val context: Context) {
             fajrFadeIn = prefs[Keys.FAJR_FADE_IN] ?: true,
             sepiaTheme = prefs[Keys.SEPIA_THEME] ?: false,
             monthlyBackupReminder = prefs[Keys.MONTHLY_BACKUP_REM] ?: true,
-            lastBackupMillis = prefs[Keys.LAST_BACKUP_MS] ?: 0L
+            lastBackupMillis = prefs[Keys.LAST_BACKUP_MS] ?: 0L,
+            themeMode = prefs[Keys.THEME_MODE] ?: "DARK",
+            themePalette = prefs[Keys.THEME_PALETTE] ?: "ROYAL_OLIVE",
+            reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false
         )
     }
 
@@ -309,5 +319,21 @@ class GuardianPreferences(private val context: Context) {
 
     suspend fun updateLastBackupMillis(ms: Long) {
         context.dataStore.edit { it[Keys.LAST_BACKUP_MS] = ms }
+    }
+
+    suspend fun updateThemeMode(mode: String) {
+        context.dataStore.edit { it[Keys.THEME_MODE] = mode }
+    }
+
+    suspend fun updateThemePalette(paletteId: String) {
+        context.dataStore.edit { it[Keys.THEME_PALETTE] = paletteId }
+    }
+
+    suspend fun updateReducedMotion(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.REDUCED_MOTION] = enabled }
+    }
+
+    suspend fun updateFontScale(scale: Float) {
+        context.dataStore.edit { it[Keys.FONT_SCALE] = scale.coerceIn(0.85f, 1.35f) }
     }
 }

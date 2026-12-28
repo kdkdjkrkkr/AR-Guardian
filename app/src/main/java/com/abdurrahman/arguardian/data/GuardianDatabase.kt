@@ -212,4 +212,88 @@ class GuardianDatabase(context: Context) : SQLiteOpenHelper(context, "guardian_m
         root.put("notes", na); root.put("study", sa); root.put("work", wa); root.put("finance", fa)
         return root.toString(2)
     }
+
+    fun importBackupJson(jsonText: String): String {
+        val root = JSONObject(jsonText)
+        var nCount = 0
+        var sCount = 0
+        var wCount = 0
+        var fCount = 0
+        val wdb = writableDatabase
+        wdb.beginTransaction()
+        try {
+            root.optJSONArray("notes")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val title = o.optString("title", "Untitled").ifBlank { "Untitled" }
+                    val body = o.optString("body", "")
+                    val folder = o.optString("folder", "General").ifBlank { "General" }
+                    wdb.insert("notes", null, ContentValues().apply {
+                        put("title", title)
+                        put("body", body)
+                        put("folder", folder)
+                        put("color_hex", "#14141A")
+                        put("is_pinned", 0)
+                        put("updated_at", System.currentTimeMillis())
+                    })
+                    nCount++
+                }
+            }
+            root.optJSONArray("study")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val subject = o.optString("subject", "General").ifBlank { "General" }
+                    val title = o.optString("title", "").ifBlank { continue }
+                    val done = o.optBoolean("done", false)
+                    wdb.insert("study_tasks", null, ContentValues().apply {
+                        put("subject", subject)
+                        put("title", title)
+                        put("exam_date", "")
+                        put("progress", if (done) 100 else 0)
+                        put("is_done", if (done) 1 else 0)
+                    })
+                    sCount++
+                }
+            }
+            root.optJSONArray("work")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val title = o.optString("title", "").ifBlank { continue }
+                    val client = o.optString("client", "Client").ifBlank { "Client" }
+                    val amount = o.optDouble("amount", 0.0)
+                    val stage = o.optString("stage", "Pending").ifBlank { "Pending" }
+                    wdb.insert("work_projects", null, ContentValues().apply {
+                        put("title", title)
+                        put("client", client)
+                        put("deadline", "")
+                        put("amount", amount)
+                        put("payment_status", "Unpaid")
+                        put("stage", stage)
+                    })
+                    wCount++
+                }
+            }
+            root.optJSONArray("finance")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val type = o.optString("type", "Expense").ifBlank { "Expense" }
+                    val title = o.optString("title", "").ifBlank { continue }
+                    val amount = o.optDouble("amount", 0.0)
+                    wdb.insert("finance_tx", null, ContentValues().apply {
+                        put("type", type)
+                        put("title", title)
+                        put("category", "General")
+                        put("amount", amount)
+                        put("is_checked", 0)
+                        put("created_at", System.currentTimeMillis())
+                    })
+                    fCount++
+                }
+            }
+            wdb.setTransactionSuccessful()
+        } finally {
+            wdb.endTransaction()
+        }
+        return "$nCount/$sCount/$wCount/$fCount"
+    }
 }

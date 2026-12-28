@@ -32,7 +32,12 @@ class MainActivity : ComponentActivity() {
             val db = remember { GuardianDatabase(applicationContext) }
             val vaultDb = remember { VaultDatabase(applicationContext) }
             val settings by prefs.settingsFlow.collectAsState(initial = GuardianSettings())
-            ARGuardianTheme(fontScale = settings.fontScale) {
+            ARGuardianTheme(
+                fontScale = settings.fontScale,
+                themeMode = settings.themeMode,
+                themePalette = settings.themePalette,
+                sepiaLegacy = settings.sepiaTheme
+            ) {
                 ARGuardianApp(settings, prefs, db, vaultDb)
             }
         }
