@@ -63,6 +63,7 @@ fun LibraryScreen(
                 if (isBn) "১১৪ সূরা" else "114 Surahs",
                 if (isBn) "মাসলা ও হক" else "Masail & Rights",
                 if (isBn) "জ্ঞানভান্ডার" else "Encyclopedia",
+                if (isBn) "মাস্টার হাব" else "Master",
                 if (isBn) "ফ্রি বই" else "Free Books"
             ).forEachIndexed { idx, lbl ->
                 FilterChip(
@@ -231,7 +232,8 @@ fun LibraryScreen(
             3 -> KnowledgeScreen(isBn = isBn, currencySymbol = settings.currencySymbol)
 
             // ===== TAB 4: FREE ISLAMIC BOOKS & VERIFIED SOURCES =====
-            4 -> {
+            4 -> MasterSuiteScreen(settings, isBn)
+            5 -> {
                 Text(
                     if (isBn) "ফ্রি ও বৈধ ইসলামিক বইয়ের নির্ভরযোগ্য উৎসসমূহ — পড়তে যেকোনো কার্ডে ট্যাপ করুন:" else "Verified free Islamic reading sources — tap any card to open:",
                     fontSize = 12.sp, color = TextSecondary

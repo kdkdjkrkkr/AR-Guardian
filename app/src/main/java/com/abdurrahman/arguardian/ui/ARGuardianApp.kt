@@ -63,7 +63,7 @@ import java.time.chrono.HijrahDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private const val CURRENT_APP_VERSION = "3.1.0"
+private const val CURRENT_APP_VERSION = "4.0.0"
 
 private data class NavItem(val icon: ImageVector, val bn: String, val en: String)
 private val navItems = listOf(
@@ -176,7 +176,7 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
                 Surface(color = CardDark, shape = RoundedCornerShape(50), border = BorderStroke(1.dp, OfflineGreen.copy(alpha = 0.45f))) {
                     Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(OfflineGreen)); Spacer(Modifier.width(4.dp))
-                        Text("v3.1", fontSize = 10.sp, color = OfflineGreen)
+                        Text("v4.0", fontSize = 10.sp, color = OfflineGreen)
                     }
                 }
                 IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.Settings, "Settings", tint = GoldHighlight) }
@@ -232,7 +232,7 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
                                 Column {
                                     Text(settings.displayName, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                                     Text(settings.locationLabel, fontSize = 12.sp, color = GoldHighlight)
-                                    Text("SAKINAH (سَكِينَة) • v3.1", fontSize = 11.sp, color = TextSecondary)
+                                    Text("SAKINAH (سَكِينَة) • v4.0", fontSize = 11.sp, color = TextSecondary)
                                 }
                             }
                         }
@@ -372,7 +372,7 @@ private fun SettingsSheet(
             // Adhan & Voice Follow-Up Controls
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(CardDark), border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.35f))) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (isBn) "আজান ও রিমাইন্ডার কন্ট্রোল (v3.1)" else "Adhan & Reminder Controls (v3.1)", color = GoldHighlight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text(if (isBn) "আজান ও রিমাইন্ডার কন্ট্রোল (v4.0)" else "Adhan & Reminder Controls (v4.0)", color = GoldHighlight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
                             Text(if (isBn) "Silent / DND মোডেও আজান বাজবে" else "Play Adhan in Silent / DND", color = TextPrimary, fontSize = 12.sp)
