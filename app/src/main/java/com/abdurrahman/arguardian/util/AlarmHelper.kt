@@ -13,6 +13,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import com.abdurrahman.arguardian.MainActivity
 import com.abdurrahman.arguardian.R
 import com.abdurrahman.arguardian.data.AlarmEntity
 import com.abdurrahman.arguardian.data.GuardianDatabase
@@ -37,38 +38,50 @@ object AlarmAudioPlayer {
         }
     }
 
-    fun playCustomAdhan(context: Context): Boolean {
+    private fun buildAlarmAudioAttributes(bypassDnd: Boolean): AudioAttributes {
+        val usage = if (bypassDnd) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_NOTIFICATION
+        return AudioAttributes.Builder()
+            .setUsage(usage)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build()
+    }
+
+    fun playCustomAdhan(context: Context, bypassDnd: Boolean = true, onDone: (() -> Unit)? = null): Boolean {
         val f = File(context.filesDir, "adhan.mp3")
         if (!f.exists() || f.length() < 1000L) return false
         return try {
             stop()
             val mp = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build()
-                )
+                setAudioAttributes(buildAlarmAudioAttributes(bypassDnd))
                 setDataSource(f.absolutePath)
-                setOnCompletionListener { stop() }
+                setOnCompletionListener {
+                    stop()
+                    onDone?.invoke()
+                }
                 prepare()
                 start()
             }
             player = mp
             true
         } catch (_: Exception) {
+            stop()
             false
         }
     }
 
-    fun playRawVoice(context: Context, resId: Int, onDone: (() -> Unit)? = null) {
+    fun playRawVoice(
+        context: Context,
+        resId: Int,
+        bypassDnd: Boolean = true,
+        onDone: (() -> Unit)? = null
+    ) {
         try {
             stop()
             val afd = context.resources.openRawResourceFd(resId) ?: return
             val mp = MediaPlayer().apply {
                 setAudioAttributes(
                     AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setUsage(if (bypassDnd) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_NOTIFICATION)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                         .build()
                 )
@@ -89,8 +102,9 @@ object AlarmAudioPlayer {
 }
 
 object AlarmHelper {
-    const val CHANNEL_ID = "ar_guardian_alarms_v2"
+    const val CHANNEL_ID = "sakinah_alarms_v31"
     const val ACTION_STOP = "com.abdurrahman.arguardian.STOP_ALARM"
+    private const val FOLLOWUP_BASE_REQ = 9400
 
     fun adhanFile(context: Context): File = File(context.filesDir, "adhan.mp3")
     fun hasCustomAdhan(context: Context): Boolean {
@@ -114,22 +128,29 @@ object AlarmHelper {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val ch = NotificationChannel(
             CHANNEL_ID,
-            "AR Guardian Adhan & Reminders",
+            "SAKINAH Adhan & Reminders",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             enableVibration(true)
-            setSound(null, null) // Audio is handled directly by AlarmAudioPlayer for Stop control
+            setBypassDnd(true)
+            setSound(null, null) // Audio handled directly by AlarmAudioPlayer for Stop control
         }
         nm.createNotificationChannel(ch)
     }
 
-    private fun setExact(am: AlarmManager, triggerMillis: Long, pi: PendingIntent) {
+    private fun setExactClock(context: Context, am: AlarmManager, triggerMillis: Long, pi: PendingIntent) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
-            } else {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
+                return
             }
+            val showIntent = PendingIntent.getActivity(
+                context,
+                8801,
+                Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerMillis, showIntent), pi)
         } catch (_: SecurityException) {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
         }
@@ -156,7 +177,46 @@ object AlarmHelper {
             if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
             if (alarm.skipFriday && get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY) add(Calendar.DAY_OF_YEAR, 1)
         }
-        setExact(am, cal.timeInMillis, pi)
+        setExactClock(context, am, cal.timeInMillis, pi)
+    }
+
+    /**
+     * Schedules Bengali voice follow-up reminders starting 2 minutes AFTER Adhan ends,
+     * repeating every 3 minutes for up to 15 minutes total (+2, +5, +8, +11, +14 min).
+     * Never called for Maghrib (Maghrib = Adhan ONLY).
+     */
+    fun schedulePostAdhanFollowUp(context: Context, prayerKey: String, prayerTitle: String) {
+        if (prayerKey == "Maghrib") return
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val base = System.currentTimeMillis()
+        val offsetsMin = listOf(2L, 5L, 8L, 11L, 14L)
+        offsetsMin.forEachIndexed { idx, min ->
+            val reqCode = FOLLOWUP_BASE_REQ + idx
+            val intent = Intent(context, AlarmReceiver::class.java).apply {
+                putExtra("alarm_id", reqCode.toLong())
+                putExtra("title", "$prayerTitle • রিমাইন্ডার")
+                putExtra("label", "অজু করে নামাজ আদায় করুন। (বন্ধ করলে এই ফলো-আপ থেমে যাবে)")
+                putExtra("kind", "FOLLOWUP")
+                putExtra("prayer_key", prayerKey)
+            }
+            val pi = PendingIntent.getBroadcast(
+                context, reqCode, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            setExactClock(context, am, base + min * 60_000L, pi)
+        }
+    }
+
+    fun cancelAllFollowUps(context: Context) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        for (idx in 0 until 5) {
+            val pi = PendingIntent.getBroadcast(
+                context, FOLLOWUP_BASE_REQ + idx,
+                Intent(context, AlarmReceiver::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            am.cancel(pi)
+        }
     }
 
     private fun scheduleAutoItem(
@@ -168,6 +228,7 @@ object AlarmHelper {
         title: String,
         body: String,
         kind: String,
+        prayerKey: String = "",
         onlyFriday: Boolean = false
     ) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -176,6 +237,7 @@ object AlarmHelper {
             putExtra("title", title)
             putExtra("label", body)
             putExtra("kind", kind)
+            putExtra("prayer_key", prayerKey)
             putExtra("only_friday", onlyFriday)
         }
         val pi = PendingIntent.getBroadcast(
@@ -195,22 +257,27 @@ object AlarmHelper {
                 }
             }
         }
-        setExact(am, cal.timeInMillis, pi)
+        setExactClock(context, am, cal.timeInMillis, pi)
     }
 
     fun scheduleAllAuto(context: Context, settings: GuardianSettings) {
         val today = LocalDate.now()
         val sch = PrayerMath.calculate(today, settings.latitude, settings.longitude, settings.calcMethod, settings.hanafiAsr)
         val prayers = listOf(
-            Triple(9101, settings.autoFajr, Pair(sch.fajr, "ফজরের নামাজ" to "ফজরের ওয়াক্ত হয়েছে। অজু করে নামাজের জন্য প্রস্তুত হোন।")),
-            Triple(9102, settings.autoDhuhr, Pair(sch.dhuhr, "যোহরের নামাজ" to "যোহরের ওয়াক্ত হয়েছে। অনুগ্রহ করে নামাজ আদায় করুন।")),
-            Triple(9103, settings.autoAsr, Pair(sch.asr, "আসরের নামাজ" to "আসরের ওয়াক্ত হয়েছে। সময় থাকতে নামাজ আদায় করুন।")),
-            Triple(9104, settings.autoMaghrib, Pair(sch.maghrib, "মাগরিবের নামাজ" to "মাগরিবের ওয়াক্ত হয়েছে। অনুগ্রহ করে নামাজ আদায় করুন।")),
-            Triple(9105, settings.autoIsha, Pair(sch.isha, "ইশার নামাজ" to "ইশার ওয়াক্ত হয়েছে। নামাজ ও বিতর আদায় করুন।"))
+            listOf(9101, settings.autoFajr, sch.fajr, "Fajr", "ফজরের নামাজ", "ফজরের ওয়াক্ত হয়েছে। অজু করে নামাজের জন্য প্রস্তুত হোন।"),
+            listOf(9102, settings.autoDhuhr, sch.dhuhr, "Dhuhr", "যোহরের নামাজ", "যোহরের ওয়াক্ত হয়েছে। অনুগ্রহ করে নামাজ আদায় করুন।"),
+            listOf(9103, settings.autoAsr, sch.asr, "Asr", "আসরের নামাজ", "আসরের ওয়াক্ত হয়েছে। সময় থাকতে নামাজ আদায় করুন।"),
+            listOf(9104, settings.autoMaghrib, sch.maghrib, "Maghrib", "মাগরিবের নামাজ", "মাগরিবের ওয়াক্ত হয়েছে। অনুগ্রহ করে নামাজ আদায় করুন।"),
+            listOf(9105, settings.autoIsha, sch.isha, "Isha", "ইশার নামাজ", "ইশার ওয়াক্ত হয়েছে। নামাজ ও বিতর আদায় করুন।")
         )
-        prayers.forEach { (code, enabled, data) ->
-            val (t, textPair) = data
-            scheduleAutoItem(context, code, enabled, t.hour, t.minute, textPair.first, textPair.second, "PRAYER")
+        prayers.forEach { row ->
+            val code = row[0] as Int
+            val enabled = row[1] as Boolean
+            val t = row[2] as java.time.LocalTime
+            val pKey = row[3] as String
+            val title = row[4] as String
+            val body = row[5] as String
+            scheduleAutoItem(context, code, enabled, t.hour, t.minute, title, body, "PRAYER", prayerKey = pKey)
         }
         // Daily family Dua & Tasbih reminders
         scheduleAutoItem(context, 9201, settings.morningDuaEnabled, 6, 30, "সকালের আজকার ও দোয়া", "সকালের মাসনুন দোয়া ও জিকিরগুলো পাঠ করুন।", "DUA")
@@ -242,6 +309,7 @@ object AlarmHelper {
 class StopAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         AlarmAudioPlayer.stop()
+        AlarmHelper.cancelAllFollowUps(context)
         val id = intent.getIntExtra("notif_id", -1)
         if (id > 0) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -254,19 +322,22 @@ class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         AlarmHelper.ensureChannel(context)
         val id = intent.getLongExtra("alarm_id", 1L)
-        val title = intent.getStringExtra("title") ?: "AR Guardian"
+        val title = intent.getStringExtra("title") ?: "SAKINAH"
         val label = intent.getStringExtra("label") ?: "নামাজ ও জিকিরের সময় হয়েছে"
         val kind = intent.getStringExtra("kind") ?: "CUSTOM"
+        val prayerKey = intent.getStringExtra("prayer_key") ?: ""
         val skipFriday = intent.getBooleanExtra("skip_friday", false)
         val onlyFriday = intent.getBooleanExtra("only_friday", false)
         val isFriday = Calendar.getInstance().get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
 
-        val shouldFire = !(skipFriday && isFriday) && (!onlyFriday || isFriday)
-        if (shouldFire) {
-            val mode = try {
-                runBlocking { GuardianPreferences(context).settingsFlow.first().reminderMode }
-            } catch (_: Exception) { "VOICE_BN" }
+        val settings = try {
+            runBlocking { GuardianPreferences(context).settingsFlow.first() }
+        } catch (_: Exception) { GuardianSettings() }
 
+        val isMuted = System.currentTimeMillis() < settings.muteUntilMillis
+        val shouldFire = !isMuted && !(skipFriday && isFriday) && (!onlyFriday || isFriday)
+
+        if (shouldFire) {
             val stopIntent = Intent(context, StopAlarmReceiver::class.java).apply {
                 putExtra("notif_id", id.toInt())
             }
@@ -282,19 +353,35 @@ class AlarmReceiver : BroadcastReceiver() {
                 .setContentText(label)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(label))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setAutoCancel(true)
-                .addAction(android.R.drawable.ic_media_pause, "বন্ধ করুন / Stop", stopPi)
+                .addAction(android.R.drawable.ic_media_pause, "বন্ধ করুন / নামাজ শুরু", stopPi)
                 .build()
             nm.notify(id.toInt(), notif)
 
+            val bypassDnd = settings.bypassDnd
+            val bundledAdhanRes = if (prayerKey == "Fajr") R.raw.adhan_fajr else R.raw.adhan_regular
+
+            val afterAdhan: (() -> Unit)? = if (
+                kind == "PRAYER" && settings.postAdhanFollowUp && prayerKey != "Maghrib"
+            ) {
+                { AlarmHelper.schedulePostAdhanFollowUp(context, prayerKey, title) }
+            } else null
+
             when (kind) {
-                "PRAYER" -> when (mode) {
-                    "ADHAN_MP3" -> if (!AlarmAudioPlayer.playCustomAdhan(context)) AlarmAudioPlayer.playRawVoice(context, R.raw.voice_namaz)
-                    "VOICE_BN" -> AlarmAudioPlayer.playRawVoice(context, R.raw.voice_namaz)
-                    "BOTH" -> {
-                        AlarmAudioPlayer.playRawVoice(context, R.raw.voice_namaz) {
-                            AlarmAudioPlayer.playCustomAdhan(context)
+                "PRAYER" -> when (settings.reminderMode) {
+                    "ADHAN_MP3" -> {
+                        if (AlarmHelper.hasCustomAdhan(context)) {
+                            if (!AlarmAudioPlayer.playCustomAdhan(context, bypassDnd, afterAdhan)) {
+                                AlarmAudioPlayer.playRawVoice(context, bundledAdhanRes, bypassDnd, afterAdhan)
+                            }
+                        } else {
+                            AlarmAudioPlayer.playRawVoice(context, bundledAdhanRes, bypassDnd, afterAdhan)
                         }
+                    }
+                    "VOICE_BN" -> AlarmAudioPlayer.playRawVoice(context, R.raw.voice_namaz, bypassDnd, afterAdhan)
+                    "BOTH" -> {
+                        AlarmAudioPlayer.playRawVoice(context, bundledAdhanRes, bypassDnd, afterAdhan)
                     }
                     else -> {
                         try {
@@ -302,19 +389,21 @@ class AlarmReceiver : BroadcastReceiver() {
                                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                             RingtoneManager.getRingtone(context, uri)?.play()
                         } catch (_: Exception) {}
+                        afterAdhan?.invoke()
                     }
                 }
-                "TASBIH" -> AlarmAudioPlayer.playRawVoice(context, R.raw.voice_tasbih)
-                "DUA" -> AlarmAudioPlayer.playRawVoice(context, R.raw.voice_dua)
-                else -> AlarmAudioPlayer.playRawVoice(context, R.raw.voice_namaz)
+                "FOLLOWUP" -> AlarmAudioPlayer.playRawVoice(context, R.raw.voice_namaz, bypassDnd)
+                "TASBIH" -> AlarmAudioPlayer.playRawVoice(context, R.raw.voice_tasbih, bypassDnd)
+                "DUA" -> AlarmAudioPlayer.playRawVoice(context, R.raw.voice_dua, bypassDnd)
+                else -> AlarmAudioPlayer.playRawVoice(context, R.raw.voice_namaz, bypassDnd)
             }
         }
 
+        if (kind == "FOLLOWUP") return
         if (kind == "CUSTOM") {
             GuardianDatabase(context).getAlarms().find { it.id == id }?.let { AlarmHelper.scheduleAlarm(context, it) }
         } else {
             try {
-                val settings = runBlocking { GuardianPreferences(context).settingsFlow.first() }
                 AlarmHelper.scheduleAllAuto(context, settings)
             } catch (_: Exception) {}
         }

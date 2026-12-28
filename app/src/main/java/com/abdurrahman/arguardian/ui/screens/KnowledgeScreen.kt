@@ -17,7 +17,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.abdurrahman.arguardian.data.*
+import com.abdurrahman.arguardian.ui.filterNumInput
 import com.abdurrahman.arguardian.ui.fmtNum
+import com.abdurrahman.arguardian.ui.parseBnDouble
 import com.abdurrahman.arguardian.ui.theme.*
 
 @Composable
@@ -155,8 +157,8 @@ private fun ZakatCalculatorCard(isBn: Boolean, currencySymbol: String) {
     var business by remember { mutableStateOf("") }
     var debt by remember { mutableStateOf("") }
 
-    val totalAssets = (cash.toDoubleOrNull() ?: 0.0) + (goldSilver.toDoubleOrNull() ?: 0.0) + (business.toDoubleOrNull() ?: 0.0)
-    val netZakatable = (totalAssets - (debt.toDoubleOrNull() ?: 0.0)).coerceAtLeast(0.0)
+    val totalAssets = parseBnDouble(cash) + parseBnDouble(goldSilver) + parseBnDouble(business)
+    val netZakatable = (totalAssets - parseBnDouble(debt)).coerceAtLeast(0.0)
     val zakatDue = netZakatable * 0.025
 
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(CardDark), border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.45f))) {
@@ -166,10 +168,10 @@ private fun ZakatCalculatorCard(isBn: Boolean, currencySymbol: String) {
                 if (isBn) "১ বছর নিসাব পরিমাণ সম্পদ থাকলে তার ২.৫% যাকাত ফরজ। (বর্তমান বাজারদর অনুযায়ী নিসাব স্থানীয় আলেমের কাছ থেকে নিশ্চিত করে নিন।)" else "2.5% of net zakatable wealth held for one lunar year above Nisab.",
                 fontSize = 11.sp, color = TextSecondary
             )
-            OutlinedTextField(cash, { cash = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text(if (isBn) "নগদ টাকা ও ব্যাংক ব্যালেন্স ($currencySymbol)" else "Cash & Bank ($currencySymbol)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(goldSilver, { goldSilver = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text(if (isBn) "স্বর্ণ ও রূপা (বর্তমান মূল্য $currencySymbol)" else "Gold & Silver value ($currencySymbol)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(business, { business = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text(if (isBn) "ব্যবসায়িক পণ্য / বিনিয়োগ ($currencySymbol)" else "Business Assets ($currencySymbol)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(debt, { debt = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text(if (isBn) "ঋণ / দেয় টাকা বাদ দিন ($currencySymbol)" else "Debts / Liabilities ($currencySymbol)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(cash, { cash = filterNumInput(it, true) }, label = { Text(if (isBn) "নগদ টাকা ও ব্যাংক ব্যালেন্স ($currencySymbol)" else "Cash & Bank ($currencySymbol)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(goldSilver, { goldSilver = filterNumInput(it, true) }, label = { Text(if (isBn) "স্বর্ণ ও রূপা (বর্তমান মূল্য $currencySymbol)" else "Gold & Silver value ($currencySymbol)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(business, { business = filterNumInput(it, true) }, label = { Text(if (isBn) "ব্যবসায়িক পণ্য / বিনিয়োগ ($currencySymbol)" else "Business Assets ($currencySymbol)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(debt, { debt = filterNumInput(it, true) }, label = { Text(if (isBn) "ঋণ / দেয় টাকা বাদ দিন ($currencySymbol)" else "Debts / Liabilities ($currencySymbol)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Surface(color = SurfaceDark, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, OfflineGreen.copy(alpha = 0.6f)), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${if (isBn) "মোট যাকাতযোগ্য সম্পদ" else "Net Zakatable"}: $currencySymbol${fmtNum("%.0f".format(netZakatable), isBn)}", color = TextSecondary, fontSize = 12.sp)

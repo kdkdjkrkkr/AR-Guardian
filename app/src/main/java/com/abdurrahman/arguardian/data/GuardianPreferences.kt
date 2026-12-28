@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -28,10 +29,10 @@ enum class DashboardCardKey(val id: String) {
 
 data class GuardianSettings(
     val appTitle: String = "SAKINAH",
-    val displayName: String = "ABDUR RAHMAN",
-    val locationLabel: String = "লাকসাম, কুমিল্লা • বাংলাদেশ",
-    val latitude: Double = 23.2363,
-    val longitude: Double = 91.1198,
+    val displayName: String = "SAKINAH USER",
+    val locationLabel: String = "ঢাকা • বাংলাদেশ",
+    val latitude: Double = 23.8103,
+    val longitude: Double = 90.4125,
     val language: String = "bn",
     val fontScale: Float = 1.0f,
     val hijriOffsetDays: Int = 0,
@@ -41,8 +42,8 @@ data class GuardianSettings(
     val monthlyBudget: Double = 5000.0,
     val cardOrder: List<DashboardCardKey> = DashboardCardKey.defaultOrder,
     val hiddenCards: Set<String> = emptySet(),
-    // v2.0 Family, Auto-Adhan & Quran settings
-    val reminderMode: String = "VOICE_BN",
+    // Auto-Adhan, Voice Follow-Up & Quran settings
+    val reminderMode: String = "ADHAN_MP3",
     val autoFajr: Boolean = true,
     val autoDhuhr: Boolean = true,
     val autoAsr: Boolean = true,
@@ -56,7 +57,13 @@ data class GuardianSettings(
     val quranFontSize: Float = 22f,
     val selectedQari: String = "ar.alafasy",
     val lastReadSurah: Int = 1,
-    val lastReadAyah: Int = 1
+    val lastReadAyah: Int = 1,
+    // v3.1 Reliability, Privacy & Auto-Update settings
+    val bypassDnd: Boolean = true,
+    val postAdhanFollowUp: Boolean = true,
+    val muteUntilMillis: Long = 0L,
+    val avatarPath: String = "",
+    val autoUpdateCheck: Boolean = true
 )
 
 class GuardianPreferences(private val context: Context) {
@@ -91,6 +98,12 @@ class GuardianPreferences(private val context: Context) {
         val QARI = stringPreferencesKey("selected_qari")
         val LAST_SURAH = intPreferencesKey("last_read_surah")
         val LAST_AYAH = intPreferencesKey("last_read_ayah")
+
+        val BYPASS_DND = booleanPreferencesKey("bypass_dnd")
+        val POST_ADHAN_FOLLOWUP = booleanPreferencesKey("post_adhan_followup")
+        val MUTE_UNTIL = longPreferencesKey("mute_until_millis")
+        val AVATAR_PATH = stringPreferencesKey("avatar_path")
+        val AUTO_UPDATE_CHECK = booleanPreferencesKey("auto_update_check")
     }
 
     val settingsFlow: Flow<GuardianSettings> = context.dataStore.data.map { prefs ->
@@ -105,10 +118,10 @@ class GuardianPreferences(private val context: Context) {
         }
         GuardianSettings(
             appTitle = prefs[Keys.APP_TITLE] ?: "SAKINAH",
-            displayName = prefs[Keys.DISPLAY_NAME] ?: "ABDUR RAHMAN",
-            locationLabel = prefs[Keys.LOCATION_LABEL] ?: "লাকসাম, কুমিল্লা • বাংলাদেশ",
-            latitude = prefs[Keys.LAT] ?: 23.2363,
-            longitude = prefs[Keys.LON] ?: 91.1198,
+            displayName = prefs[Keys.DISPLAY_NAME] ?: "SAKINAH USER",
+            locationLabel = prefs[Keys.LOCATION_LABEL] ?: "ঢাকা • বাংলাদেশ",
+            latitude = prefs[Keys.LAT] ?: 23.8103,
+            longitude = prefs[Keys.LON] ?: 90.4125,
             language = prefs[Keys.LANGUAGE] ?: "bn",
             fontScale = prefs[Keys.FONT_SCALE] ?: 1.0f,
             hijriOffsetDays = prefs[Keys.HIJRI_OFFSET] ?: 0,
@@ -118,7 +131,7 @@ class GuardianPreferences(private val context: Context) {
             monthlyBudget = prefs[Keys.BUDGET] ?: 5000.0,
             cardOrder = parsedOrder,
             hiddenCards = hiddenSet,
-            reminderMode = prefs[Keys.REMINDER_MODE] ?: "VOICE_BN",
+            reminderMode = prefs[Keys.REMINDER_MODE] ?: "ADHAN_MP3",
             autoFajr = prefs[Keys.AUTO_FAJR] ?: true,
             autoDhuhr = prefs[Keys.AUTO_DHUHR] ?: true,
             autoAsr = prefs[Keys.AUTO_ASR] ?: true,
@@ -132,15 +145,27 @@ class GuardianPreferences(private val context: Context) {
             quranFontSize = prefs[Keys.QURAN_FONT] ?: 22f,
             selectedQari = prefs[Keys.QARI] ?: "ar.alafasy",
             lastReadSurah = prefs[Keys.LAST_SURAH] ?: 1,
-            lastReadAyah = prefs[Keys.LAST_AYAH] ?: 1
+            lastReadAyah = prefs[Keys.LAST_AYAH] ?: 1,
+            bypassDnd = prefs[Keys.BYPASS_DND] ?: true,
+            postAdhanFollowUp = prefs[Keys.POST_ADHAN_FOLLOWUP] ?: true,
+            muteUntilMillis = prefs[Keys.MUTE_UNTIL] ?: 0L,
+            avatarPath = prefs[Keys.AVATAR_PATH] ?: "",
+            autoUpdateCheck = prefs[Keys.AUTO_UPDATE_CHECK] ?: true
         )
     }
 
     suspend fun updateProfile(appTitle: String, displayName: String, locationLabel: String, lat: Double, lon: Double) {
         context.dataStore.edit {
             it[Keys.APP_TITLE] = appTitle.trim().ifBlank { "SAKINAH" }
-            it[Keys.DISPLAY_NAME] = displayName.trim().ifBlank { "ABDUR RAHMAN" }
-            it[Keys.LOCATION_LABEL] = locationLabel.trim().ifBlank { "লাকসাম, কুমিল্লা" }
+            it[Keys.DISPLAY_NAME] = displayName.trim().ifBlank { "SAKINAH USER" }
+            it[Keys.LOCATION_LABEL] = locationLabel.trim().ifBlank { "ঢাকা • বাংলাদেশ" }
+            it[Keys.LAT] = lat; it[Keys.LON] = lon
+        }
+    }
+
+    suspend fun updateLocationOnly(locationLabel: String, lat: Double, lon: Double) {
+        context.dataStore.edit {
+            it[Keys.LOCATION_LABEL] = locationLabel.trim().ifBlank { "ঢাকা • বাংলাদেশ" }
             it[Keys.LAT] = lat; it[Keys.LON] = lon
         }
     }
@@ -221,5 +246,25 @@ class GuardianPreferences(private val context: Context) {
             it[Keys.LAST_SURAH] = surah.coerceIn(1, 114)
             it[Keys.LAST_AYAH] = ayah.coerceAtLeast(1)
         }
+    }
+
+    suspend fun updateBypassDnd(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.BYPASS_DND] = enabled }
+    }
+
+    suspend fun updatePostAdhanFollowUp(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.POST_ADHAN_FOLLOWUP] = enabled }
+    }
+
+    suspend fun updateMuteUntil(millis: Long) {
+        context.dataStore.edit { it[Keys.MUTE_UNTIL] = millis }
+    }
+
+    suspend fun updateAvatarPath(path: String) {
+        context.dataStore.edit { it[Keys.AVATAR_PATH] = path }
+    }
+
+    suspend fun updateAutoUpdateCheck(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_UPDATE_CHECK] = enabled }
     }
 }

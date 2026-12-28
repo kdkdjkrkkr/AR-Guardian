@@ -38,7 +38,9 @@ import com.abdurrahman.arguardian.data.AlarmEntity
 import com.abdurrahman.arguardian.data.GuardianDatabase
 import com.abdurrahman.arguardian.data.GuardianPreferences
 import com.abdurrahman.arguardian.data.GuardianSettings
+import com.abdurrahman.arguardian.ui.filterNumInput
 import com.abdurrahman.arguardian.ui.fmtNum
+import com.abdurrahman.arguardian.ui.parseBnInt
 import com.abdurrahman.arguardian.ui.theme.*
 import com.abdurrahman.arguardian.util.AlarmAudioPlayer
 import com.abdurrahman.arguardian.util.AlarmHelper
@@ -362,13 +364,13 @@ private fun AlarmsTab(db: GuardianDatabase, settings: GuardianSettings, prefs: G
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(lbl, { lbl = it }, label = { Text(if (isBn) "নাম" else "Label") }, singleLine = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(h, { h = it.filter(Char::isDigit).take(2) }, label = { Text("Hour") }, modifier = Modifier.weight(1f))
-                        OutlinedTextField(m, { m = it.filter(Char::isDigit).take(2) }, label = { Text("Min") }, modifier = Modifier.weight(1f))
+                        OutlinedTextField(h, { h = filterNumInput(it, false, 2) }, label = { Text("Hour") }, modifier = Modifier.weight(1f))
+                        OutlinedTextField(m, { m = filterNumInput(it, false, 2) }, label = { Text("Min") }, modifier = Modifier.weight(1f))
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(sf, { sf = it }); Text(if (isBn) "শুক্রবার বন্ধ রাখুন" else "Skip Friday", color = TextPrimary) }
                 }
             },
-            confirmButton = { Button(onClick = { val e = AlarmEntity(label = lbl.ifBlank { "Alarm" }, hour = (h.toIntOrNull() ?: 6).coerceIn(0, 23), minute = (m.toIntOrNull() ?: 0).coerceIn(0, 59), skipFriday = sf); val id = db.saveAlarm(e); AlarmHelper.scheduleAlarm(ctx, e.copy(id = id)); k++; showAdd = false }, colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = MatteBlack)) { Text(if (isBn) "সেভ" else "Save") } },
+            confirmButton = { Button(onClick = { val e = AlarmEntity(label = lbl.ifBlank { "Alarm" }, hour = parseBnInt(h, 6).coerceIn(0, 23), minute = parseBnInt(m, 0).coerceIn(0, 59), skipFriday = sf); val id = db.saveAlarm(e); AlarmHelper.scheduleAlarm(ctx, e.copy(id = id)); k++; showAdd = false }, colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = MatteBlack)) { Text(if (isBn) "সেভ" else "Save") } },
             dismissButton = { TextButton(onClick = { showAdd = false }) { Text(if (isBn) "বাতিল" else "Cancel") } }
         )
     }

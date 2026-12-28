@@ -1,5 +1,16 @@
 package com.abdurrahman.arguardian.ui
 
+import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -9,6 +20,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -30,19 +44,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import com.abdurrahman.arguardian.R
 import com.abdurrahman.arguardian.data.*
 import com.abdurrahman.arguardian.ui.screens.*
 import com.abdurrahman.arguardian.ui.theme.*
 import com.abdurrahman.arguardian.util.AlarmHelper
+import com.abdurrahman.arguardian.util.LocationHelper
 import com.abdurrahman.arguardian.util.PrayerMath
+import com.abdurrahman.arguardian.util.UpdateCheckResult
+import com.abdurrahman.arguardian.util.UpdateChecker
 import com.abdurrahman.arguardian.util.rememberDeviceStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.LocalDateTime
 import java.time.chrono.HijrahDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private const val CURRENT_APP_VERSION = "3.1.0"
 
 private data class NavItem(val icon: ImageVector, val bn: String, val en: String)
 private val navItems = listOf(
@@ -54,14 +75,50 @@ private val navItems = listOf(
 )
 
 @Composable
+private fun ProfileAvatar(avatarPath: String, modifier: Modifier) {
+    val bmp = remember(avatarPath) {
+        if (avatarPath.isNotBlank()) {
+            try {
+                val f = File(avatarPath)
+                if (f.exists()) BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() else null
+            } catch (_: Exception) { null }
+        } else null
+    }
+    if (bmp != null) {
+        Image(bitmap = bmp, contentDescription = "Profile", contentScale = ContentScale.Crop, modifier = modifier)
+    } else {
+        Image(painterResource(R.drawable.sakinah_icon), contentDescription = "SAKINAH", contentScale = ContentScale.Crop, modifier = modifier)
+    }
+}
+
+@Composable
 fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: GuardianDatabase, vaultDb: VaultDatabase) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val isBn = settings.language != "en"
     var tabIdx by rememberSaveable { mutableIntStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
     var showPhoto by remember { mutableStateOf(false) }
     var quoteIdx by rememberSaveable { mutableIntStateOf(0) }
     var statsKey by remember { mutableIntStateOf(0) }
+    var updateInfo by remember { mutableStateOf<UpdateCheckResult?>(null) }
+
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            try {
+                val out = File(ctx.filesDir, "user_avatar.jpg")
+                ctx.contentResolver.openInputStream(uri)?.use { input ->
+                    out.outputStream().use { output -> input.copyTo(output) }
+                }
+                scope.launch {
+                    prefs.updateAvatarPath(out.absolutePath)
+                    Toast.makeText(ctx, if (isBn) "প্রোফাইল ছবি সেভ হয়েছে!" else "Profile photo saved!", Toast.LENGTH_SHORT).show()
+                }
+            } catch (_: Exception) {
+                Toast.makeText(ctx, if (isBn) "ছবি লোড করা যায়নি" else "Failed to load image", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     // Keep auto 5-prayer Adhan & daily family Dua reminders scheduled whenever settings change
     LaunchedEffect(
@@ -74,18 +131,43 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
         AlarmHelper.scheduleAllAuto(ctx, settings)
     }
 
+    // Silent GitHub Releases update check on launch (only when enabled & online)
+    LaunchedEffect(settings.autoUpdateCheck) {
+        if (settings.autoUpdateCheck) {
+            val res = UpdateChecker.checkLatest(CURRENT_APP_VERSION)
+            if (res.hasUpdate) updateInfo = res
+        }
+    }
+
+    val isMuted = System.currentTimeMillis() < settings.muteUntilMillis
+
     Scaffold(
         containerColor = MatteBlack,
         bottomBar = {
             NavigationBar(containerColor = SurfaceDark, tonalElevation = 0.dp) {
                 navItems.forEachIndexed { idx, item ->
                     val lbl = if (isBn) item.bn else item.en
-                    NavigationBarItem(selected = tabIdx == idx, onClick = { tabIdx = idx }, icon = { Icon(item.icon, lbl) }, label = { Text(lbl, fontSize = 11.sp) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = MatteBlack, selectedTextColor = GoldHighlight, indicatorColor = GoldPrimary, unselectedIconColor = TextSecondary, unselectedTextColor = TextSecondary))
+                    NavigationBarItem(
+                        selected = tabIdx == idx,
+                        onClick = { tabIdx = idx },
+                        icon = { Icon(item.icon, lbl) },
+                        label = { Text(lbl, fontSize = 11.sp) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MatteBlack,
+                            selectedTextColor = GoldHighlight,
+                            indicatorColor = GoldPrimary,
+                            unselectedIconColor = TextSecondary,
+                            unselectedTextColor = TextSecondary
+                        )
+                    )
                 }
             }
         }
     ) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(
+            Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(settings.appTitle, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, color = GoldHighlight)
@@ -94,22 +176,63 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
                 Surface(color = CardDark, shape = RoundedCornerShape(50), border = BorderStroke(1.dp, OfflineGreen.copy(alpha = 0.45f))) {
                     Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(OfflineGreen)); Spacer(Modifier.width(4.dp))
-                        Text("v3.0", fontSize = 10.sp, color = OfflineGreen)
+                        Text("v3.1", fontSize = 10.sp, color = OfflineGreen)
                     }
                 }
                 IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.Settings, "Settings", tint = GoldHighlight) }
             }
+
+            if (updateInfo?.hasUpdate == true) {
+                Card(
+                    Modifier.fillMaxWidth().clickable {
+                        try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(updateInfo!!.downloadUrl))) } catch (_: Exception) {}
+                    },
+                    colors = CardDefaults.cardColors(GoldPrimary.copy(alpha = 0.14f)),
+                    border = BorderStroke(1.dp, GoldPrimary)
+                ) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (isBn) "নতুন আপডেট পাওয়া গেছে: ${updateInfo!!.latestTag}" else "Update available: ${updateInfo!!.latestTag}", color = GoldHighlight, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text(if (isBn) "ট্যাপ করে GitHub থেকে নতুন APK ডাউনলোড করুন" else "Tap to download the latest APK from GitHub", color = TextSecondary, fontSize = 11.sp)
+                        }
+                        Icon(Icons.Rounded.Download, null, tint = GoldHighlight)
+                    }
+                }
+            }
+
+            if (isMuted) {
+                Card(
+                    Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(DangerRed.copy(alpha = 0.12f)),
+                    border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.5f))
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.NotificationsOff, null, tint = DangerRed, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isBn) "মসজিদ/মিটিং মিউট মোড চালু আছে" else "Masjid/Meeting Mute active", color = TextPrimary, fontSize = 12.sp)
+                        }
+                        TextButton(onClick = { scope.launch { prefs.updateMuteUntil(0L) } }) {
+                            Text(if (isBn) "চালু করুন" else "Unmute", color = GoldHighlight, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+
             when (tabIdx) {
                 0 -> settings.cardOrder.filter { it.id !in settings.hiddenCards }.forEach { ck ->
                     when (ck) {
                         DashboardCardKey.PROFILE -> Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(CardDark), border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.35f))) {
                             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Image(painterResource(R.drawable.profile_aqsa), "Abdur Rahman", contentScale = ContentScale.Crop, modifier = Modifier.size(78.dp).clip(CircleShape).border(2.dp, GoldPrimary, CircleShape).clickable { showPhoto = true })
+                                ProfileAvatar(
+                                    avatarPath = settings.avatarPath,
+                                    modifier = Modifier.size(76.dp).clip(CircleShape).border(2.dp, GoldPrimary, CircleShape).clickable { showPhoto = true }
+                                )
                                 Spacer(Modifier.width(14.dp))
                                 Column {
                                     Text(settings.displayName, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                                     Text(settings.locationLabel, fontSize = 12.sp, color = GoldHighlight)
-                                    Text("SAKINAH (سَكِينَة) • v3.0", fontSize = 11.sp, color = TextSecondary)
+                                    Text("SAKINAH (سَكِينَة) • v3.1", fontSize = 11.sp, color = TextSecondary)
                                 }
                             }
                         }
@@ -149,7 +272,7 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
                         DashboardCardKey.QUICK_STATS -> {
                             val (n, s, w) = remember(statsKey) { db.getQuickCounts() }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(Triple(if (isBn) "নোট" else "Notes", n, 1), Triple(if (isBn) "পড়া" else "Study", s, 4), Triple("Work", w, 4)).forEach { (l, v, dest) ->
+                                listOf(Triple(if (isBn) "নোট" else "Notes", n, 1), Triple(if (isBn) "পড়া" else "Study", s, 4), Triple(if (isBn) "কাজ" else "Work", w, 4)).forEach { (l, v, dest) ->
                                     Card(Modifier.weight(1f).clickable { tabIdx = dest }, colors = CardDefaults.cardColors(SurfaceDark), border = BorderStroke(1.dp, CardBorder)) {
                                         Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(fmtNum(v.toString(), isBn), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = GoldHighlight); Text(l, fontSize = 11.sp, color = TextSecondary) }
                                     }
@@ -178,12 +301,20 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
         }
     }
 
-    if (showSettings) SettingsSheet(settings, prefs, db, isBn) { showSettings = false }
+    if (showSettings) SettingsSheet(settings, prefs, db, isBn, onPickAvatar = { avatarPicker.launch("image/*") }) { showSettings = false }
     if (showPhoto) Dialog({ showPhoto = false }, DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(MatteBlack.copy(alpha = 0.96f)).clickable { showPhoto = false }, contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Image(painterResource(R.drawable.profile_aqsa), "Abdur Rahman at Masjid al-Aqsa", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).border(2.dp, GoldPrimary, RoundedCornerShape(18.dp)))
-                Button(onClick = { showPhoto = false }, colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = MatteBlack)) { Text(if (isBn) "বন্ধ করুন" else "Close") }
+                ProfileAvatar(
+                    avatarPath = settings.avatarPath,
+                    modifier = Modifier.size(260.dp).clip(RoundedCornerShape(24.dp)).border(2.dp, GoldPrimary, RoundedCornerShape(24.dp))
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { avatarPicker.launch("image/*") }, colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = MatteBlack)) {
+                        Text(if (isBn) "গ্যালারি থেকে ছবি বদলান" else "Change Photo")
+                    }
+                    OutlinedButton(onClick = { showPhoto = false }) { Text(if (isBn) "বন্ধ করুন" else "Close", color = GoldHighlight) }
+                }
             }
         }
     }
@@ -191,7 +322,14 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsSheet(settings: GuardianSettings, prefs: GuardianPreferences, db: GuardianDatabase, isBn: Boolean, onDismiss: () -> Unit) {
+private fun SettingsSheet(
+    settings: GuardianSettings,
+    prefs: GuardianPreferences,
+    db: GuardianDatabase,
+    isBn: Boolean,
+    onPickAvatar: () -> Unit,
+    onDismiss: () -> Unit
+) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     var title by remember(settings.appTitle) { mutableStateOf(settings.appTitle) }
@@ -202,18 +340,107 @@ private fun SettingsSheet(settings: GuardianSettings, prefs: GuardianPreferences
     var cur by remember(settings.currencySymbol) { mutableStateOf(settings.currencySymbol) }
     var bud by remember(settings.monthlyBudget) { mutableStateOf(settings.monthlyBudget.toInt().toString()) }
     var showLicenses by remember { mutableStateOf(false) }
+    var showDistricts by remember { mutableStateOf(false) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateStatus by remember { mutableStateOf<UpdateCheckResult?>(null) }
+
+    val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
+    val hasNotif = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    val hasExactAlarm = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
+    val hasDndPolicy = nm.isNotificationPolicyAccessGranted
+    val ignoringBattery = pm.isIgnoringBatteryOptimizations(ctx.packageName)
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) try { ctx.contentResolver.openOutputStream(uri)?.use { it.write(db.exportBackupJson().toByteArray(Charsets.UTF_8)) }; Toast.makeText(ctx, if (isBn) "ব্যাকআপ সেভ হয়েছে!" else "Backup saved!", Toast.LENGTH_SHORT).show() } catch (_: Exception) {}
+        if (uri != null) try {
+            ctx.contentResolver.openOutputStream(uri)?.use { it.write(db.exportBackupJson().toByteArray(Charsets.UTF_8)) }
+            Toast.makeText(ctx, if (isBn) "ব্যাকআপ সেভ হয়েছে!" else "Backup saved!", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {}
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = SurfaceDark) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(if (isBn) "সেটিংস ও ব্যাকআপ" else "Settings & Backup", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = GoldHighlight)
+            Text(if (isBn) "সেটিংস, আজান ও ব্যাকআপ" else "Settings, Adhan & Backup", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = GoldHighlight)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(settings.language == "bn", { scope.launch { prefs.updateLanguage("bn") } }, { Text("বাংলা") }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = MatteBlack))
                 FilterChip(settings.language == "en", { scope.launch { prefs.updateLanguage("en") } }, { Text("English") }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = MatteBlack))
+                AssistChip(onClick = onPickAvatar, label = { Text(if (isBn) "ছবি বদলান" else "Photo", fontSize = 11.sp) })
             }
+
+            // Adhan & Voice Follow-Up Controls
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(CardDark), border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.35f))) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (isBn) "আজান ও রিমাইন্ডার কন্ট্রোল (v3.1)" else "Adhan & Reminder Controls (v3.1)", color = GoldHighlight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (isBn) "Silent / DND মোডেও আজান বাজবে" else "Play Adhan in Silent / DND", color = TextPrimary, fontSize = 12.sp)
+                            Text(if (isBn) "ফজর ও জরুরি ওয়াক্তের জন্য অ্যালার্ম চ্যানেল ব্যবহার করে" else "Uses alarm stream for reliable alerts", color = TextSecondary, fontSize = 10.sp)
+                        }
+                        Switch(settings.bypassDnd, { scope.launch { prefs.updateBypassDnd(it) } })
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (isBn) "আজানের পর বাংলা ভয়েস ফলো-আপ" else "Post-Adhan Bengali voice follow-up", color = TextPrimary, fontSize = 12.sp)
+                            Text(if (isBn) "আজান শেষ হওয়ার ২ মিনিট পর ১৫ মিনিট পর্যন্ত (মাগরিব বাদে)" else "2 min after Adhan for 15 min (excl. Maghrib)", color = TextSecondary, fontSize = 10.sp)
+                        }
+                        Switch(settings.postAdhanFollowUp, { scope.launch { prefs.updatePostAdhanFollowUp(it) } })
+                    }
+                    Text(if (isBn) "মসজিদ / মিটিং কুইক মিউট:" else "Masjid / Meeting Quick Mute:", color = TextSecondary, fontSize = 11.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AssistChip(onClick = { scope.launch { prefs.updateMuteUntil(System.currentTimeMillis() + 3600_000L); Toast.makeText(ctx, if (isBn) "১ ঘণ্টার জন্য মিউট করা হয়েছে" else "Muted for 1 hour", Toast.LENGTH_SHORT).show() } }, label = { Text(if (isBn) "১ ঘণ্টা" else "1 hr", fontSize = 10.sp) })
+                        AssistChip(onClick = { scope.launch { prefs.updateMuteUntil(System.currentTimeMillis() + 7200_000L); Toast.makeText(ctx, if (isBn) "২ ঘণ্টার জন্য মিউট করা হয়েছে" else "Muted for 2 hours", Toast.LENGTH_SHORT).show() } }, label = { Text(if (isBn) "২ ঘণ্টা" else "2 hr", fontSize = 10.sp) })
+                        AssistChip(onClick = { scope.launch { prefs.updateMuteUntil(0L); Toast.makeText(ctx, if (isBn) "মিউট বন্ধ করা হয়েছে" else "Unmuted", Toast.LENGTH_SHORT).show() } }, label = { Text(if (isBn) "চালু রাখুন" else "Unmute", fontSize = 10.sp) })
+                    }
+                }
+            }
+
+            // MIUI / ColorOS Diagnostics Card
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(CardDark), border = BorderStroke(1.dp, CardBorder)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(if (isBn) "পারমিশন ও ব্যাটারি ডায়াগনস্টিক" else "Permission & Battery Diagnostics", color = GoldHighlight, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    DiagnosticRow(if (isBn) "নোটিফিকেশন অনুমতি" else "Notifications", hasNotif, isBn) {
+                        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                        try { ctx.startActivity(intent) } catch (_: Exception) {}
+                    }
+                    DiagnosticRow(if (isBn) "এক্স্যাক্ট অ্যালার্ম" else "Exact Alarms", hasExactAlarm, isBn) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            try { ctx.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)) } catch (_: Exception) {}
+                        }
+                    }
+                    DiagnosticRow(if (isBn) "DND বাইপাস অ্যাক্সেস" else "DND Access", hasDndPolicy, isBn) {
+                        try { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) } catch (_: Exception) {}
+                    }
+                    DiagnosticRow(if (isBn) "ব্যাটারি অপ্টিমাইজেশন বন্ধ" else "Unrestricted Battery", ignoringBattery, isBn) {
+                        try { ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Exception) {}
+                    }
+                    Text(if (isBn) "টিপস: Redmi (MIUI) বা Oppo (ColorOS) ফোনে Autostart চালু রাখলে আজান কখনো মিস হবে না।" else "Tip: Enable Autostart on MIUI/ColorOS so alarms never miss.", color = TextSecondary, fontSize = 10.sp)
+                }
+            }
+
+            // Location Auto-Detect & 64 Districts
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    val found = LocationHelper.getBestLastKnown(ctx)
+                    if (found != null) {
+                        val d = LocationHelper.nearestDistrict(found.latitude, found.longitude)
+                        lat = "%.4f".format(Locale.ENGLISH, found.latitude)
+                        lon = "%.4f".format(Locale.ENGLISH, found.longitude)
+                        loc = if (d != null) (if (isBn) d.labelBn else d.labelEn) else (if (isBn) "বর্তমান অবস্থান" else "Current Location")
+                        scope.launch { prefs.updateLocationOnly(loc, found.latitude, found.longitude) }
+                        Toast.makeText(ctx, if (isBn) "লোকেশন পাওয়া গেছে: $loc" else "Location set: $loc", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(ctx, if (isBn) "GPS বন্ধ বা অনুমতি নেই—জেলা তালিকা থেকে বাছুন" else "GPS unavailable—pick a district below", Toast.LENGTH_SHORT).show()
+                    }
+                }, modifier = Modifier.weight(1f)) {
+                    Text(if (isBn) "অটো লোকেশন" else "Auto GPS", fontSize = 11.sp, color = GoldHighlight)
+                }
+                OutlinedButton(onClick = { showDistricts = true }, modifier = Modifier.weight(1f)) {
+                    Text(if (isBn) "৬৪ জেলা" else "64 Districts", fontSize = 11.sp, color = GoldHighlight)
+                }
+            }
+
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("KARACHI", "MWL", "MAKKAH").forEach { m -> FilterChip(settings.calcMethod == m, { scope.launch { prefs.updatePrayerSettings(settings.hanafiAsr, m) } }, { Text(m, fontSize = 10.sp) }) }
             }
@@ -224,14 +451,64 @@ private fun SettingsSheet(settings: GuardianSettings, prefs: GuardianPreferences
             OutlinedTextField(name, { name = it }, label = { Text(if (isBn) "আপনার নাম" else "Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(loc, { loc = it }, label = { Text(if (isBn) "লোকেশন" else "Location") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(lat, { lat = it }, label = { Text("Lat") }, singleLine = true, modifier = Modifier.weight(1f))
-                OutlinedTextField(lon, { lon = it }, label = { Text("Lon") }, singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(lat, { lat = filterNumInput(it, true, 12) }, label = { Text("Lat") }, singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(lon, { lon = filterNumInput(it, true, 12) }, label = { Text("Lon") }, singleLine = true, modifier = Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(cur, { cur = it.take(3) }, label = { Text(if (isBn) "মুদ্রা" else "Currency") }, singleLine = true, modifier = Modifier.weight(0.6f))
-                OutlinedTextField(bud, { bud = it.filter(Char::isDigit) }, label = { Text(if (isBn) "বাজেট" else "Budget") }, singleLine = true, modifier = Modifier.weight(1.4f))
+                OutlinedTextField(bud, { bud = filterNumInput(it, false, 10) }, label = { Text(if (isBn) "বাজেট" else "Budget") }, singleLine = true, modifier = Modifier.weight(1.4f))
             }
-            Button(onClick = { scope.launch { prefs.updateProfile(title, name, loc, lat.toDoubleOrNull() ?: 23.2363, lon.toDoubleOrNull() ?: 91.1198); prefs.updateFinanceSettings(cur, bud.toDoubleOrNull() ?: 5000.0); Toast.makeText(ctx, if (isBn) "সেভ হয়েছে!" else "Saved!", Toast.LENGTH_SHORT).show() } }, colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = MatteBlack), modifier = Modifier.fillMaxWidth()) { Text(if (isBn) "সব সেটিংস সেভ করুন" else "Save Settings", fontWeight = FontWeight.Bold) }
+            Button(
+                onClick = {
+                    scope.launch {
+                        prefs.updateProfile(title, name, loc, parseBnDouble(lat, settings.latitude), parseBnDouble(lon, settings.longitude))
+                        prefs.updateFinanceSettings(cur, parseBnDouble(bud, settings.monthlyBudget))
+                        Toast.makeText(ctx, if (isBn) "সেভ হয়েছে!" else "Saved!", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = MatteBlack),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (isBn) "সব সেটিংস সেভ করুন" else "Save Settings", fontWeight = FontWeight.Bold) }
+
+            // GitHub Releases Auto-Update Card
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(CardDark), border = BorderStroke(1.dp, CardBorder)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(if (isBn) "অটো আপডেট চেক (GitHub)" else "Auto Update Check (GitHub)", color = GoldHighlight, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Switch(settings.autoUpdateCheck, { scope.launch { prefs.updateAutoUpdateCheck(it) } })
+                    }
+                    OutlinedButton(
+                        enabled = !checkingUpdate,
+                        onClick = {
+                            scope.launch {
+                                checkingUpdate = true
+                                updateStatus = UpdateChecker.checkLatest(CURRENT_APP_VERSION)
+                                checkingUpdate = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            if (checkingUpdate) (if (isBn) "চেক করা হচ্ছে..." else "Checking...") else (if (isBn) "এখনই আপডেট চেক করুন (v$CURRENT_APP_VERSION)" else "Check for Update (v$CURRENT_APP_VERSION)"),
+                            color = GoldHighlight, fontSize = 11.sp
+                        )
+                    }
+                    updateStatus?.let { st ->
+                        val msg = when {
+                            st.error != null -> if (isBn) "চেক করা যায়নি: ${st.error}" else "Check failed: ${st.error}"
+                            st.hasUpdate -> if (isBn) "নতুন ভার্সন পাওয়া গেছে: ${st.latestTag}" else "New version available: ${st.latestTag}"
+                            else -> if (isBn) "আপনার অ্যাপটি আপডেট আছে! (${st.latestTag})" else "You are up to date! (${st.latestTag})"
+                        }
+                        Text(msg, color = if (st.hasUpdate) OfflineGreen else TextSecondary, fontSize = 11.sp)
+                        if (st.hasUpdate) {
+                            TextButton(onClick = { try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(st.downloadUrl))) } catch (_: Exception) {} }) {
+                                Text(if (isBn) "GitHub থেকে ডাউনলোড করুন" else "Download from GitHub", color = GoldHighlight, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+            }
+
             settings.cardOrder.forEachIndexed { i, ck ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(ck.name, color = TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
@@ -240,9 +517,8 @@ private fun SettingsSheet(settings: GuardianSettings, prefs: GuardianPreferences
                     Switch(ck.id !in settings.hiddenCards, { scope.launch { prefs.toggleCardVisibility(ck, settings.hiddenCards) } })
                 }
             }
-            OutlinedButton(onClick = { export.launch("ar_guardian_backup.json") }, modifier = Modifier.fillMaxWidth()) { Text(if (isBn) "ব্যাকআপ এক্সপোর্ট (JSON)" else "Export Backup (JSON)", color = GoldHighlight) }
+            OutlinedButton(onClick = { export.launch("sakinah_backup.json") }, modifier = Modifier.fillMaxWidth()) { Text(if (isBn) "ব্যাকআপ এক্সপোর্ট (JSON)" else "Export Backup (JSON)", color = GoldHighlight) }
 
-            // Cleanly relocated Data Sources & Licenses section
             Card(
                 Modifier.fillMaxWidth().clickable { showLicenses = !showLicenses },
                 shape = RoundedCornerShape(12.dp),
@@ -261,18 +537,18 @@ private fun SettingsSheet(settings: GuardianSettings, prefs: GuardianPreferences
                                 • কুরআন টেক্সট: Tanzil v1.1 (CC BY 3.0) — অপরিবর্তিত আরবি, সূত্র tanzil.net।
                                 • বাংলা অনুবাদ: QuranEnc.com (Al-Mukhtasar, bengali_mokhtasar V1.0.0)।
                                 • অনলাইন অডিও স্ট্রিম: Al Quran Cloud CDN (বিজ্ঞাপনমুক্ত)।
-                                • ফ্রি বাংলা বইয়ের উৎস: HadithBD.com, QuranEnc.com, Islamic eBoi।
-                                • নীতি: কোনো বানানো হাদিস বা ফতোয়া নেই। জটিল ব্যক্তিগত মাসআলার জন্য অবশ্যই একজন অভিজ্ঞ স্থানীয় আলেম বা মুফতির পরামর্শ নিন।
-                                • ইন্টারনেট অনুমতি শুধু কুরআন অডিও স্ট্রিমিং ও বইয়ের লিংক খোলার জন্য ব্যবহৃত হয়; কোনো বিজ্ঞাপন বা ট্র্যাকার নেই।
+                                • আজান অডিও: ফজর ও বাকি ৪ ওয়াক্তের অফলাইন MP3 (বিজ্ঞাপনমুক্ত)।
+                                • নীতি: কোনো বানানো হাদিস বা ফতোয়া নেই। জটিল ব্যক্তিগত মাসআলার জন্য অবশ্যই অভিজ্ঞ স্থানীয় আলেমের পরামর্শ নিন।
+                                • প্রাইভেসি: কোনো বিজ্ঞাপন বা ট্র্যাকার নেই; বন্ধুদের সাথে নিরাপদে শেয়ার করা যাবে।
                                 """.trimIndent()
                             } else {
                                 """
                                 • Quran Arabic: Tanzil v1.1 (CC BY 3.0) — unmodified text, tanzil.net.
                                 • Bengali Translation: QuranEnc.com (bengali_mokhtasar V1.0.0).
                                 • Audio Streaming: Al Quran Cloud CDN (ad-free).
-                                • Free Book Sources: HadithBD.com, QuranEnc.com, Islamic eBoi.
-                                • Policy: No fabricated Hadith or fatwas. Consult a qualified local scholar for complex personal rulings.
-                                • Internet permission is strictly for Quran audio streaming and opening verified free book links. Zero ads or trackers.
+                                • Bundled Adhan: Offline Fajr & regular Adhan MP3s.
+                                • Policy: No fabricated Hadith or fatwas. Consult a qualified scholar for complex rulings.
+                                • Privacy: Zero ads or trackers; safe to share with family & friends.
                                 """.trimIndent()
                             },
                             fontSize = 11.sp,
@@ -283,6 +559,63 @@ private fun SettingsSheet(settings: GuardianSettings, prefs: GuardianPreferences
                 }
             }
             Spacer(Modifier.height(20.dp))
+        }
+    }
+
+    if (showDistricts) {
+        var q by remember { mutableStateOf("") }
+        val filtered = remember(q) {
+            if (q.isBlank()) bdDistricts64 else bdDistricts64.filter {
+                it.nameBn.contains(q.trim(), ignoreCase = true) || it.nameEn.contains(q.trim(), ignoreCase = true)
+            }
+        }
+        Dialog(onDismissRequest = { showDistricts = false }) {
+            Card(Modifier.fillMaxWidth().fillMaxHeight(0.75f), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(SurfaceDark), border = BorderStroke(1.dp, GoldPrimary)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (isBn) "বাংলাদেশের ৬৪ জেলা" else "64 Districts of Bangladesh", color = GoldHighlight, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    OutlinedTextField(q, { q = it }, placeholder = { Text(if (isBn) "জেলার নাম লিখুন..." else "Search district...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    LazyColumn(Modifier.weight(1f)) {
+                        items(filtered) { d ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable {
+                                    loc = if (isBn) d.labelBn else d.labelEn
+                                    lat = d.lat.toString()
+                                    lon = d.lon.toString()
+                                    scope.launch { prefs.updateLocationOnly(loc, d.lat, d.lon) }
+                                    showDistricts = false
+                                    Toast.makeText(ctx, if (isBn) "সিলেক্ট হয়েছে: ${d.nameBn}" else "Selected: ${d.nameEn}", Toast.LENGTH_SHORT).show()
+                                }.padding(vertical = 10.dp, horizontal = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(if (isBn) d.nameBn else d.nameEn, color = TextPrimary, fontSize = 13.sp)
+                                Text(if (isBn) d.nameEn else d.nameBn, color = TextSecondary, fontSize = 11.sp)
+                            }
+                            HorizontalDivider(color = CardBorder)
+                        }
+                    }
+                    TextButton(onClick = { showDistricts = false }, modifier = Modifier.align(Alignment.End)) {
+                        Text(if (isBn) "বন্ধ করুন" else "Close", color = GoldHighlight)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticRow(label: String, ok: Boolean, isBn: Boolean, onFix: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.Warning, null, tint = if (ok) OfflineGreen else GoldPrimary, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(label, color = TextPrimary, fontSize = 11.sp)
+        }
+        if (!ok) {
+            TextButton(onClick = onFix, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                Text(if (isBn) "চালু করুন" else "Enable", color = GoldHighlight, fontSize = 10.sp)
+            }
+        } else {
+            Text(if (isBn) "ঠিক আছে" else "OK", color = OfflineGreen, fontSize = 10.sp)
         }
     }
 }

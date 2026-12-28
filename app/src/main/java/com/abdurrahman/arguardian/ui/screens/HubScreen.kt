@@ -12,7 +12,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.abdurrahman.arguardian.data.*
+import com.abdurrahman.arguardian.ui.filterNumInput
 import com.abdurrahman.arguardian.ui.fmtNum
+import com.abdurrahman.arguardian.ui.parseBnDouble
 import com.abdurrahman.arguardian.ui.theme.*
 import kotlinx.coroutines.delay
 
@@ -104,8 +106,8 @@ private fun WorkTab(db: GuardianDatabase, cur: String, isBn: Boolean, onDataChan
         AlertDialog(
             onDismissRequest = { showAdd = false }, containerColor = SurfaceDark,
             title = { Text(if (isBn) "নতুন প্রজেক্ট" else "New Project", color = GoldHighlight) },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(t, { t = it }, label = { Text("Title") }, singleLine = true); OutlinedTextField(c, { c = it }, label = { Text("Client") }, singleLine = true); OutlinedTextField(d, { d = it }, label = { Text("Deadline") }, singleLine = true); OutlinedTextField(a, { a = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("Amount ($cur)") }, singleLine = true) } },
-            confirmButton = { Button(onClick = { if (t.isNotBlank()) { db.saveWorkProject(WorkProjectEntity(title = t, client = c, deadline = d, amount = a.toDoubleOrNull() ?: 0.0, paymentStatus = "Unpaid", stage = "Pending")); k++; onDataChanged(); showAdd = false } }, colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = MatteBlack)) { Text("Save") } },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(t, { t = it }, label = { Text("Title") }, singleLine = true); OutlinedTextField(c, { c = it }, label = { Text("Client") }, singleLine = true); OutlinedTextField(d, { d = it }, label = { Text("Deadline") }, singleLine = true); OutlinedTextField(a, { a = filterNumInput(it, true) }, label = { Text("Amount ($cur)") }, singleLine = true) } },
+            confirmButton = { Button(onClick = { if (t.isNotBlank()) { db.saveWorkProject(WorkProjectEntity(title = t, client = c, deadline = d, amount = parseBnDouble(a), paymentStatus = "Unpaid", stage = "Pending")); k++; onDataChanged(); showAdd = false } }, colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = MatteBlack)) { Text("Save") } },
             dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } }
         )
     }
@@ -138,8 +140,8 @@ private fun FinanceTab(db: GuardianDatabase, settings: GuardianSettings, isBn: B
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(title, { title = it }, placeholder = { Text(if (isBn) "বিবরণ" else "Item", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.weight(1.4f))
-        OutlinedTextField(amt, { amt = it.filter { c -> c.isDigit() || c == '.' } }, placeholder = { Text(cur, fontSize = 12.sp) }, singleLine = true, modifier = Modifier.weight(0.9f))
-        IconButton(onClick = { val v = amt.toDoubleOrNull() ?: 0.0; if (title.isNotBlank() && v > 0) { db.saveFinanceTx(FinanceTxEntity(type = type, title = title.trim(), category = type, amount = v)); title = ""; amt = ""; k++ } }) { Icon(Icons.Rounded.AddCircle, null, tint = GoldPrimary, modifier = Modifier.size(34.dp)) }
+        OutlinedTextField(amt, { amt = filterNumInput(it, true) }, placeholder = { Text(cur, fontSize = 12.sp) }, singleLine = true, modifier = Modifier.weight(0.9f))
+        IconButton(onClick = { val v = parseBnDouble(amt); if (title.isNotBlank() && v > 0) { db.saveFinanceTx(FinanceTxEntity(type = type, title = title.trim(), category = type, amount = v)); title = ""; amt = ""; k++ } }) { Icon(Icons.Rounded.AddCircle, null, tint = GoldPrimary, modifier = Modifier.size(34.dp)) }
     }
     all.forEach { tx ->
         Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark), border = BorderStroke(1.dp, CardBorder), modifier = Modifier.fillMaxWidth()) {
