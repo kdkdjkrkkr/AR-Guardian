@@ -355,7 +355,7 @@ private fun LearnAndKidsTab(store: MasterStore, isBn: Boolean) {
                 }
             }
         }
-        3 -> nawawiHighlights.forEach { h ->
+        3 -> nawawi40Full.forEach { h ->
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(CardDark), border = BorderStroke(1.dp, CardBorder)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(h.title, color = GoldHighlight, fontWeight = FontWeight.Bold, fontSize = 13.sp)

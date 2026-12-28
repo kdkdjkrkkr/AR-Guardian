@@ -63,7 +63,14 @@ data class GuardianSettings(
     val postAdhanFollowUp: Boolean = true,
     val muteUntilMillis: Long = 0L,
     val avatarPath: String = "",
-    val autoUpdateCheck: Boolean = true
+    val autoUpdateCheck: Boolean = true,
+    // v6.0 Visual & Alarm Expansion settings
+    val preAdhanMinutes: Int = 0,
+    val autoSilentAfterSalah: Boolean = false,
+    val fajrFadeIn: Boolean = true,
+    val sepiaTheme: Boolean = false,
+    val monthlyBackupReminder: Boolean = true,
+    val lastBackupMillis: Long = 0L
 )
 
 class GuardianPreferences(private val context: Context) {
@@ -104,6 +111,12 @@ class GuardianPreferences(private val context: Context) {
         val MUTE_UNTIL = longPreferencesKey("mute_until_millis")
         val AVATAR_PATH = stringPreferencesKey("avatar_path")
         val AUTO_UPDATE_CHECK = booleanPreferencesKey("auto_update_check")
+        val PRE_ADHAN_MIN = intPreferencesKey("pre_adhan_min")
+        val AUTO_SILENT_AFTER = booleanPreferencesKey("auto_silent_after_salah")
+        val FAJR_FADE_IN = booleanPreferencesKey("fajr_fade_in")
+        val SEPIA_THEME = booleanPreferencesKey("sepia_theme")
+        val MONTHLY_BACKUP_REM = booleanPreferencesKey("monthly_backup_rem")
+        val LAST_BACKUP_MS = longPreferencesKey("last_backup_ms")
     }
 
     val settingsFlow: Flow<GuardianSettings> = context.dataStore.data.map { prefs ->
@@ -150,7 +163,13 @@ class GuardianPreferences(private val context: Context) {
             postAdhanFollowUp = prefs[Keys.POST_ADHAN_FOLLOWUP] ?: true,
             muteUntilMillis = prefs[Keys.MUTE_UNTIL] ?: 0L,
             avatarPath = prefs[Keys.AVATAR_PATH] ?: "",
-            autoUpdateCheck = prefs[Keys.AUTO_UPDATE_CHECK] ?: true
+            autoUpdateCheck = prefs[Keys.AUTO_UPDATE_CHECK] ?: true,
+            preAdhanMinutes = prefs[Keys.PRE_ADHAN_MIN] ?: 0,
+            autoSilentAfterSalah = prefs[Keys.AUTO_SILENT_AFTER] ?: false,
+            fajrFadeIn = prefs[Keys.FAJR_FADE_IN] ?: true,
+            sepiaTheme = prefs[Keys.SEPIA_THEME] ?: false,
+            monthlyBackupReminder = prefs[Keys.MONTHLY_BACKUP_REM] ?: true,
+            lastBackupMillis = prefs[Keys.LAST_BACKUP_MS] ?: 0L
         )
     }
 
@@ -266,5 +285,29 @@ class GuardianPreferences(private val context: Context) {
 
     suspend fun updateAutoUpdateCheck(enabled: Boolean) {
         context.dataStore.edit { it[Keys.AUTO_UPDATE_CHECK] = enabled }
+    }
+
+    suspend fun updatePreAdhanMinutes(minutes: Int) {
+        context.dataStore.edit { it[Keys.PRE_ADHAN_MIN] = minutes.coerceIn(0, 15) }
+    }
+
+    suspend fun updateAutoSilentAfterSalah(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_SILENT_AFTER] = enabled }
+    }
+
+    suspend fun updateFajrFadeIn(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.FAJR_FADE_IN] = enabled }
+    }
+
+    suspend fun updateSepiaTheme(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.SEPIA_THEME] = enabled }
+    }
+
+    suspend fun updateMonthlyBackupReminder(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.MONTHLY_BACKUP_REM] = enabled }
+    }
+
+    suspend fun updateLastBackupMillis(ms: Long) {
+        context.dataStore.edit { it[Keys.LAST_BACKUP_MS] = ms }
     }
 }

@@ -234,7 +234,7 @@ private fun QuranStudyExtrasTab(settings: GuardianSettings, isBn: Boolean) {
 
     // Top Quranic Words
     Text(if (isBn) "কুরআনের গুরুত্বপূর্ণ শব্দভান্ডার" else "Key Quranic Words", color = GoldHighlight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-    topQuranWords.chunked(2).forEach { row ->
+    quranWords100.chunked(2).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             row.forEach { w ->
                 Card(Modifier.weight(1f), colors = CardDefaults.cardColors(SurfaceDark), border = BorderStroke(1.dp, CardBorder)) {
@@ -419,6 +419,7 @@ private fun VisualAndToolsExtrasTab(settings: GuardianSettings, isBn: Boolean) {
     val distMadinah = remember(settings.latitude, settings.longitude) { haversineKm(settings.latitude, settings.longitude, 24.4672, 39.6112) }
     val distAqsa = remember(settings.latitude, settings.longitude) { haversineKm(settings.latitude, settings.longitude, 31.7767, 35.2345) }
 
+    PolishShowcaseSection(settings, isBn)
     // Golden Sun-Progress Arc
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(CardDark), border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.45f))) {
         Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -482,7 +483,7 @@ private fun VisualAndToolsExtrasTab(settings: GuardianSettings, isBn: Boolean) {
     }
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(SurfaceDark), border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.35f))) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("SAKINAH (سَكِينَة) • v5.0", color = GoldHighlight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text("SAKINAH (سَكِينَة) • v6.0", color = GoldHighlight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             Text("ইলম, ইবাদত ও জীবনের প্রশান্ত সঙ্গী। বিজ্ঞাপনমুক্ত, প্রাইভেসি-বান্ধব ও পরিবার/বন্ধুদের সাথে শেয়ারযোগ্য।", color = TextSecondary, fontSize = 11.sp)
         }
     }

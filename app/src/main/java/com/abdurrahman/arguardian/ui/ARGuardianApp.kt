@@ -34,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -63,7 +64,7 @@ import java.time.chrono.HijrahDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private const val CURRENT_APP_VERSION = "5.0.0"
+private const val CURRENT_APP_VERSION = "6.0.0"
 
 private data class NavItem(val icon: ImageVector, val bn: String, val en: String)
 private val navItems = listOf(
@@ -101,6 +102,8 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
     var showPhoto by remember { mutableStateOf(false) }
     var quoteIdx by rememberSaveable { mutableIntStateOf(0) }
     var statsKey by remember { mutableIntStateOf(0) }
+    var showSplash by rememberSaveable { mutableStateOf(true) }
+    LaunchedEffect(Unit) { delay(1100L); showSplash = false }
     var updateInfo by remember { mutableStateOf<UpdateCheckResult?>(null) }
 
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -142,7 +145,15 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
     val isMuted = System.currentTimeMillis() < settings.muteUntilMillis
 
     Scaffold(
-        containerColor = MatteBlack,
+        containerColor = if (settings.sepiaTheme) Color(0xFF231F1A) else {
+            val h = java.time.LocalTime.now().hour
+            when (h) {
+                in 4..6 -> Color(0xFF141B22) // Fajr dawn
+                in 7..15 -> Color(0xFF101713) // Calm day matte
+                in 16..18 -> Color(0xFF1B1612) // Warm sunset
+                else -> MatteBlack // Night
+            }
+        },
         bottomBar = {
             NavigationBar(containerColor = SurfaceDark, tonalElevation = 0.dp) {
                 navItems.forEachIndexed { idx, item ->
@@ -176,7 +187,7 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
                 Surface(color = CardDark, shape = RoundedCornerShape(50), border = BorderStroke(1.dp, OfflineGreen.copy(alpha = 0.45f))) {
                     Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(OfflineGreen)); Spacer(Modifier.width(4.dp))
-                        Text("v5.0", fontSize = 10.sp, color = OfflineGreen)
+                        Text("v6.0", fontSize = 10.sp, color = OfflineGreen)
                     }
                 }
                 IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.Settings, "Settings", tint = GoldHighlight) }
@@ -232,7 +243,7 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
                                 Column {
                                     Text(settings.displayName, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                                     Text(settings.locationLabel, fontSize = 12.sp, color = GoldHighlight)
-                                    Text("SAKINAH (سَكِينَة) • v5.0", fontSize = 11.sp, color = TextSecondary)
+                                    Text("SAKINAH (سَكِينَة) • v6.0", fontSize = 11.sp, color = TextSecondary)
                                 }
                             }
                         }
@@ -301,6 +312,16 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
         }
     }
 
+    if (showSplash) Dialog({ showSplash = false }, DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(MatteBlack).clickable { showSplash = false }, contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Image(painterResource(R.drawable.sakinah_icon), "SAKINAH", modifier = Modifier.size(110.dp).clip(RoundedCornerShape(28.dp)).border(2.dp, GoldPrimary, RoundedCornerShape(28.dp)))
+                Text("SAKINAH", color = GoldHighlight, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
+                Text("سَكِينَة", color = GoldPrimary, fontSize = 26.sp)
+                Text(if (isBn) "ইলম, ইবাদত ও জীবনের প্রশান্ত সঙ্গী" else "Calm Islamic Companion", color = TextSecondary, fontSize = 12.sp)
+            }
+        }
+    }
     if (showSettings) SettingsSheet(settings, prefs, db, isBn, onPickAvatar = { avatarPicker.launch("image/*") }) { showSettings = false }
     if (showPhoto) Dialog({ showPhoto = false }, DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(MatteBlack.copy(alpha = 0.96f)).clickable { showPhoto = false }, contentAlignment = Alignment.Center) {
@@ -355,7 +376,7 @@ private fun SettingsSheet(
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) try {
-            ctx.contentResolver.openOutputStream(uri)?.use { it.write(db.exportBackupJson().toByteArray(Charsets.UTF_8)) }
+            ctx.contentResolver.openOutputStream(uri)?.use { it.write(db.exportBackupJson().toByteArray(Charsets.UTF_8)) }; scope.launch { prefs.updateLastBackupMillis(System.currentTimeMillis()) }
             Toast.makeText(ctx, if (isBn) "ব্যাকআপ সেভ হয়েছে!" else "Backup saved!", Toast.LENGTH_SHORT).show()
         } catch (_: Exception) {}
     }
@@ -372,7 +393,7 @@ private fun SettingsSheet(
             // Adhan & Voice Follow-Up Controls
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(CardDark), border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.35f))) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (isBn) "আজান ও রিমাইন্ডার কন্ট্রোল (v5.0)" else "Adhan & Reminder Controls (v5.0)", color = GoldHighlight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text(if (isBn) "আজান ও রিমাইন্ডার কন্ট্রোল (v6.0)" else "Adhan & Reminder Controls (v6.0)", color = GoldHighlight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
                             Text(if (isBn) "Silent / DND মোডেও আজান বাজবে" else "Play Adhan in Silent / DND", color = TextPrimary, fontSize = 12.sp)
@@ -386,6 +407,28 @@ private fun SettingsSheet(
                             Text(if (isBn) "আজান শেষ হওয়ার ২ মিনিট পর ১৫ মিনিট পর্যন্ত (মাগরিব বাদে)" else "2 min after Adhan for 15 min (excl. Maghrib)", color = TextSecondary, fontSize = 10.sp)
                         }
                         Switch(settings.postAdhanFollowUp, { scope.launch { prefs.updatePostAdhanFollowUp(it) } })
+                    }
+                    Text(if (isBn) "আজানের আগে প্রি-অ্যালার্ট:" else "Pre-Adhan Alert:", color = TextSecondary, fontSize = 11.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0, 5, 10).forEach { m ->
+                            FilterChip(settings.preAdhanMinutes == m, { scope.launch { prefs.updatePreAdhanMinutes(m) } }, { Text(if (m == 0) (if (isBn) "বন্ধ" else "Off") else fmtNum("${m}মি", isBn), fontSize = 10.sp) })
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(if (isBn) "ফজর ফেড-ইন ভলিউম (ধীরে বাড়বে)" else "Fajr gentle fade-in volume", color = TextPrimary, fontSize = 12.sp)
+                        Switch(settings.fajrFadeIn, { scope.launch { prefs.updateFajrFadeIn(it) } })
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(if (isBn) "নামাজের পর অটো-সাইলেন্ট (২০ মি.)" else "Auto-silent after Salah (20m)", color = TextPrimary, fontSize = 12.sp)
+                        Switch(settings.autoSilentAfterSalah, { scope.launch { prefs.updateAutoSilentAfterSalah(it) } })
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(if (isBn) "ওয়ার্ম সেপিয়া রিডিং থিম" else "Warm Sepia reading theme", color = TextPrimary, fontSize = 12.sp)
+                        Switch(settings.sepiaTheme, { scope.launch { prefs.updateSepiaTheme(it) } })
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(if (isBn) "মাসিক ব্যাকআপ রিমাইন্ডার" else "Monthly backup reminder", color = TextPrimary, fontSize = 12.sp)
+                        Switch(settings.monthlyBackupReminder, { scope.launch { prefs.updateMonthlyBackupReminder(it) } })
                     }
                     Text(if (isBn) "মসজিদ / মিটিং কুইক মিউট:" else "Masjid / Meeting Quick Mute:", color = TextSecondary, fontSize = 11.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
