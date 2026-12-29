@@ -16,6 +16,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -59,6 +61,8 @@ fun QuranReaderScreen(
     var loading by remember(surah.number) { mutableStateOf(true) }
     var errorMsg by remember(surah.number) { mutableStateOf<String?>(null) }
     var showArabicInTranslation by remember { mutableStateOf(true) }
+    var currentPage by remember(surah.number) { mutableIntStateOf(0) }
+    val pageSize = 10
 
     // 3-Mode Reading Switch: 0 = Reading Only (Arabic), 1 = Translation, 2 = Tafsir & Study
     val mode = settings.quranReadingMode
@@ -324,24 +328,38 @@ fun QuranReaderScreen(
                 }
             }
             mode == 0 -> {
-                // Pure Arabic Reading Mode (Mushaf-style flow)
+                // Pure Arabic Reading Mode (Strict RTL + Paginated Mushaf pages)
+                val totalPages = ((ayahs.size + pageSize - 1) / pageSize).coerceAtLeast(1)
+                val safePage = currentPage.coerceIn(0, totalPages - 1)
+                val pageItems = ayahs.drop(safePage * pageSize).take(pageSize)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = { if (safePage > 0) currentPage = safePage - 1 }, enabled = safePage > 0) {
+                        Text(if (isBn) "← আগের পাতা" else "← Prev Page", fontSize = 11.sp, color = if (safePage > 0) GoldHighlight else CardBorder)
+                    }
+                    Text(if (isBn) "পৃষ্ঠা ${fmtNum((safePage + 1).toString(), true)} / ${fmtNum(totalPages.toString(), true)}" else "Page ${safePage + 1} / $totalPages", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = GoldPrimary)
+                    OutlinedButton(onClick = { if (safePage < totalPages - 1) currentPage = safePage + 1 }, enabled = safePage < totalPages - 1) {
+                        Text(if (isBn) "পরের পাতা →" else "Next Page →", fontSize = 11.sp, color = if (safePage < totalPages - 1) GoldHighlight else CardBorder)
+                    }
+                }
                 Card(
                     Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(CardDark),
                     border = BorderStroke(1.dp, CardBorder)
                 ) {
-                    val combinedArabic = remember(ayahs, isBn) {
-                        ayahs.joinToString("  ") { "${it.arabic} ﴿${fmtNum(it.number.toString(), isBn)}﴾" }
+                    val combinedArabic = remember(pageItems, isBn) {
+                        pageItems.joinToString("  ") { "${it.arabic} ﴿${fmtNum(it.number.toString(), isBn)}﴾" }
                     }
-                    Text(
-                        combinedArabic,
-                        fontSize = settings.quranFontSize.sp,
-                        lineHeight = (settings.quranFontSize * 1.9f).sp,
-                        color = TextPrimary,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.fillMaxWidth().padding(18.dp)
-                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Text(
+                            combinedArabic,
+                            fontSize = settings.quranFontSize.sp,
+                            lineHeight = (settings.quranFontSize * 1.95f).sp,
+                            color = TextPrimary,
+                            textAlign = TextAlign.Start,
+                            modifier = Modifier.fillMaxWidth().padding(18.dp)
+                        )
+                    }
                 }
             }
             else -> {
@@ -359,14 +377,16 @@ fun QuranReaderScreen(
                                 }
                             }
                             if (mode == 2 || showArabicInTranslation) {
-                                Text(
-                                    a.arabic,
-                                    fontSize = settings.quranFontSize.sp,
-                                    lineHeight = (settings.quranFontSize * 1.65f).sp,
-                                    color = TextPrimary,
-                                    textAlign = TextAlign.End,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                    Text(
+                                        a.arabic,
+                                        fontSize = settings.quranFontSize.sp,
+                                        lineHeight = (settings.quranFontSize * 1.65f).sp,
+                                        color = TextPrimary,
+                                        textAlign = TextAlign.Start,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
                             }
                             Text(a.bengali, fontSize = 14.sp, lineHeight = 22.sp, color = if (mode == 1 && !showArabicInTranslation) TextPrimary else TextSecondary)
                             if (mode == 2) {

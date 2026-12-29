@@ -65,7 +65,7 @@ import java.time.chrono.HijrahDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private const val CURRENT_APP_VERSION = "6.2.0"
+private const val CURRENT_APP_VERSION = "6.3.0"
 
 private data class NavItem(val icon: ImageVector, val bn: String, val en: String)
 private val navItems = listOf(
@@ -147,8 +147,20 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
     }
 
     val isMuted = System.currentTimeMillis() < settings.muteUntilMillis
+    val mainScrollState = rememberScrollState()
 
     Scaffold(
+        floatingActionButton = {
+            if (mainScrollState.value > 500) {
+                SmallFloatingActionButton(
+                    onClick = { scope.launch { mainScrollState.animateScrollTo(0) } },
+                    containerColor = GoldPrimary,
+                    contentColor = OnPrimaryColor
+                ) {
+                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = if (isBn) "উপরে যান" else "Scroll to top")
+                }
+            }
+        },
         containerColor = if (settings.reducedMotion || currentPalette.isLight) {
             MatteBlack
         } else {
@@ -185,7 +197,7 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
         }
     ) { pad ->
         Column(
-            Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().padding(pad).verticalScroll(mainScrollState).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -196,7 +208,7 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
                 Surface(color = CardDark, shape = RoundedCornerShape(50), border = BorderStroke(1.dp, OfflineGreen.copy(alpha = 0.45f))) {
                     Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(OfflineGreen)); Spacer(Modifier.width(4.dp))
-                        Text("v6.2", fontSize = 10.sp, color = OfflineGreen)
+                        Text("v6.3", fontSize = 10.sp, color = OfflineGreen)
                     }
                 }
                 IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.Settings, "Settings", tint = GoldHighlight) }
@@ -249,7 +261,8 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
                     onOpenSalah = { tabIdx = 2 },
                     onOpenLibraryDuas = { tabIdx = 3 },
                     onOpenTools = { tabIdx = 4 },
-                    onOpenSettings = { showSettings = true }
+                    onOpenSettings = { showSettings = true },
+                    onOpenPhoto = { showPhoto = true }
                 )
                 1 -> QuranHubScreen(
                     db = db,
@@ -518,7 +531,7 @@ private fun SettingsSheet(
                     Text(if (isBn) "অটো লোকেশন" else "Auto GPS", fontSize = 11.sp, color = GoldHighlight)
                 }
                 OutlinedButton(onClick = { showDistricts = true }, modifier = Modifier.weight(1f)) {
-                    Text(if (isBn) "৬৪ জেলা" else "64 Districts", fontSize = 11.sp, color = GoldHighlight)
+                    Text(if (isBn) "জেলা / বিশ্ব শহর" else "BD / World", fontSize = 11.sp, color = GoldHighlight)
                 }
             }
 
@@ -528,7 +541,6 @@ private fun SettingsSheet(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(if (isBn) "হানাফি আসর" else "Hanafi Asr", color = TextPrimary); Switch(settings.hanafiAsr, { scope.launch { prefs.updatePrayerSettings(it, settings.calcMethod) } })
             }
-            OutlinedTextField(title, { title = it }, label = { Text(if (isBn) "অ্যাপের নাম" else "App Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(name, { name = it }, label = { Text(if (isBn) "আপনার নাম" else "Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(loc, { loc = it }, label = { Text(if (isBn) "লোকেশন" else "Location") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -651,11 +663,18 @@ private fun SettingsSheet(
     }
 
     if (showDistricts) {
+        var locTab by remember { mutableIntStateOf(0) } // 0 = BD, 1 = World
         var q by remember { mutableStateOf("") }
         var pickedDistrict by remember { mutableStateOf<BdDistrict?>(null) }
-        val filtered = remember(q) {
+        val filteredBd = remember(q) {
             if (q.isBlank()) bdDistricts64 else bdDistricts64.filter {
                 it.nameBn.contains(q.trim(), ignoreCase = true) || it.nameEn.contains(q.trim(), ignoreCase = true)
+            }
+        }
+        val filteredWorld = remember(q) {
+            if (q.isBlank()) worldCities else worldCities.filter {
+                it.cityBn.contains(q.trim(), true) || it.cityEn.contains(q.trim(), true) ||
+                    it.countryBn.contains(q.trim(), true) || it.countryEn.contains(q.trim(), true)
             }
         }
         AlertDialog(
@@ -663,24 +682,51 @@ private fun SettingsSheet(
             containerColor = SurfaceDark,
             title = {
                 Text(
-                    if (pickedDistrict == null) (if (isBn) "৬৪ জেলা নির্বাচন করুন" else "Select District (64)")
+                    if (locTab == 1) (if (isBn) "বিশ্বের শহর নির্বাচন" else "Select World City")
+                    else if (pickedDistrict == null) (if (isBn) "বাংলাদেশ ও বিশ্বের লোকেশন" else "Location Picker")
                     else (if (isBn) "${pickedDistrict!!.nameBn} — উপজেলা / থানা" else "${pickedDistrict!!.nameEn} — Upazila / Thana"),
                     color = GoldHighlight,
                     fontSize = 16.sp
                 )
             },
             text = {
-                Column(Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.heightIn(max = 400.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (pickedDistrict == null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(locTab == 0, { locTab = 0; q = "" }, { Text(if (isBn) "৬৪ জেলা (BD)" else "Bangladesh", fontSize = 11.sp) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = OnPrimaryColor))
+                            FilterChip(locTab == 1, { locTab = 1; q = "" }, { Text(if (isBn) "বিশ্বের শহর" else "World Cities", fontSize = 11.sp) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = OnPrimaryColor))
+                        }
                         OutlinedTextField(
                             value = q,
                             onValueChange = { q = it },
-                            placeholder = { Text(if (isBn) "জেলা খুঁজুন..." else "Search district...") },
+                            placeholder = { Text(if (locTab == 0) (if (isBn) "জেলা খুঁজুন..." else "Search district...") else (if (isBn) "শহর বা দেশ খুঁজুন..." else "Search city or country...")) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                    }
+                    if (locTab == 1) {
                         LazyColumn(Modifier.fillMaxWidth()) {
-                            items(filtered) { d ->
+                            items(filteredWorld) { c ->
+                                Row(
+                                    Modifier.fillMaxWidth().clickable {
+                                        val newLabel = if (isBn) c.labelBn else c.labelEn
+                                        lat = "%.4f".format(Locale.ENGLISH, c.lat)
+                                        lon = "%.4f".format(Locale.ENGLISH, c.lon)
+                                        loc = newLabel
+                                        scope.launch { prefs.updateLocationOnly(newLabel, c.lat, c.lon) }
+                                        showDistricts = false
+                                    }.padding(vertical = 10.dp, horizontal = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(if (isBn) "${c.cityBn}, ${c.countryBn}" else "${c.cityEn}, ${c.countryEn}", color = TextPrimary, fontSize = 13.sp)
+                                    Icon(Icons.Rounded.Public, null, tint = GoldPrimary, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    } else if (pickedDistrict == null) {
+                        LazyColumn(Modifier.fillMaxWidth()) {
+                            items(filteredBd) { d ->
                                 Row(
                                     Modifier.fillMaxWidth().clickable { pickedDistrict = d }.padding(vertical = 10.dp, horizontal = 4.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,

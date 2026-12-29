@@ -75,7 +75,7 @@ fun SalahScreen(
                     subTab == idx,
                     { subTab = idx },
                     { Text(lbl, fontSize = 11.sp) },
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = MatteBlack)
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = OnPrimaryColor)
                 )
             }
         }
@@ -190,15 +190,21 @@ private fun TasbihTab(db: GuardianDatabase, isBn: Boolean) {
     }
 
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        list.forEachIndexed { i, it -> FilterChip(i == idx, { idx = i }, { Text(it.title, fontSize = 10.sp) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = MatteBlack)) }
+        list.forEachIndexed { i, it -> FilterChip(i == idx, { idx = i }, { Text(it.title, fontSize = 10.sp) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = OnPrimaryColor)) }
     }
-    Card(colors = CardDefaults.cardColors(containerColor = CardDark), border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.4f)), modifier = Modifier.fillMaxWidth()) {
+    fun incTasbih() {
+        vibe(); val nc = active.count + 1
+        db.updateTasbih(if (nc >= active.target) active.copy(count = 0, rounds = active.rounds + 1) else active.copy(count = nc)); k++
+    }
+    Card(
+        colors = CardDefaults.cardColors(containerColor = CardDark),
+        border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.4f)),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 340.dp).clickable { incTasbih() }
+    ) {
         Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(if (isBn) "যেকোনো জায়গায় ট্যাপ করুন" else "Tap anywhere to count", fontSize = 11.sp, color = TextSecondary)
             Text(active.arabic, fontSize = 26.sp, color = GoldHighlight)
-            Surface(shape = CircleShape, color = SurfaceDark, border = BorderStroke(4.dp, GoldPrimary), modifier = Modifier.size(156.dp).clickable {
-                vibe(); val nc = active.count + 1
-                db.updateTasbih(if (nc >= active.target) active.copy(count = 0, rounds = active.rounds + 1) else active.copy(count = nc)); k++
-            }) {
+            Surface(shape = CircleShape, color = SurfaceDark, border = BorderStroke(4.dp, GoldPrimary), modifier = Modifier.size(156.dp)) {
                 Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(fmtNum(active.count.toString(), isBn), fontSize = 42.sp, fontWeight = FontWeight.Bold, color = GoldHighlight)
                     Text("/ ${fmtNum(active.target.toString(), isBn)}", fontSize = 14.sp, color = TextSecondary)
@@ -246,7 +252,7 @@ private fun AlarmsTab(db: GuardianDatabase, settings: GuardianSettings, prefs: G
                         selected = settings.reminderMode == id,
                         onClick = { scope.launch { prefs.updateReminderMode(id) } },
                         label = { Text(lbl, fontSize = 10.sp) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = MatteBlack)
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = OnPrimaryColor)
                     )
                 }
             }
