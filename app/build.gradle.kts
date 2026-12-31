@@ -12,30 +12,14 @@ android {
         applicationId = "com.abdurrahman.arguardian"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "6.6.0-sakinah"
+        versionCode = 18
+        versionName = "6.8.0-sakinah"
         vectorDrawables { useSupportLibrary = true }
-    }
-
-    signingConfigs {
-        create("release") {
-            val ksPath = System.getenv("KEYSTORE_PATH")
-            if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
-                storeFile = file(ksPath)
-                storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("KEY_ALIAS")
-                keyPassword = System.getenv("KEY_PASSWORD")
-            }
-        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            val ksPath = System.getenv("KEYSTORE_PATH")
-            if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
-                signingConfig = signingConfigs.getByName("release")
-            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -54,9 +38,9 @@ android {
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     }
     lint {
-    checkReleaseBuilds = false
-    abortOnError = false
-}
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
 }
 
 dependencies {

@@ -233,36 +233,9 @@ fun LibraryScreen(
             3 -> KnowledgeScreen(isBn = isBn, currencySymbol = settings.currencySymbol)
 
             // ===== TAB 4: FREE ISLAMIC BOOKS & VERIFIED SOURCES =====
-            // ===== TAB 4: FREE BOOKS =====
+            // ===== TAB 4: FREE BOOKS (IN-APP READER + OFFLINE FOUNDATIONS) =====
             4 -> {
-                Text(
-                    if (isBn) "ফ্রি ও বৈধ ইসলামিক বইয়ের নির্ভরযোগ্য উৎসসমূহ — পড়তে যেকোনো কার্ডে ট্যাপ করুন:" else "Verified free Islamic reading sources — tap any card to open:",
-                    fontSize = 12.sp, color = TextSecondary
-                )
-                freeIslamicBooks.forEach { b ->
-                    Card(
-                        Modifier.fillMaxWidth().clickable {
-                            try {
-                                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(b.url)))
-                            } catch (_: Exception) {
-                                Toast.makeText(ctx, if (isBn) "ব্রাউজার খোলা যায়নি" else "Could not open browser", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(CardDark),
-                        border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.3f))
-                    ) {
-                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Rounded.MenuBook, null, tint = GoldPrimary, modifier = Modifier.size(28.dp))
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(b.tagBn, fontSize = 10.sp, color = OfflineGreen, fontWeight = FontWeight.Bold)
-                                Text(if (isBn) b.titleBn else b.titleEn, color = GoldHighlight, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                Text(b.descriptionBn, color = TextSecondary, fontSize = 12.sp, lineHeight = 18.sp)
-                            }
-                            Icon(Icons.Rounded.OpenInNew, null, tint = GoldMuted, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
+                InAppFreeBooksSection(isBn = isBn)
             }
         }
     }

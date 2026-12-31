@@ -15,6 +15,17 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,13 +77,14 @@ import java.time.chrono.HijrahDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private const val CURRENT_APP_VERSION = "6.6.0"
+private const val CURRENT_APP_VERSION = "6.8.0"
 
 private data class NavItem(val icon: ImageVector, val bn: String, val en: String)
 private val navItems = listOf(
     NavItem(Icons.Rounded.Home, "হোম", "Home"),
     NavItem(Icons.Rounded.AutoStories, "কুরআন", "Quran"),
     NavItem(Icons.Rounded.Mosque, "নামাজ", "Salah"),
+    NavItem(Icons.Rounded.RecordVoiceOver, "খুতবা", "Khutbah"),
     NavItem(Icons.Rounded.MenuBook, "লাইব্রেরি", "Library"),
     NavItem(Icons.Rounded.Apps, "টুলস", "Tools")
 )
@@ -107,7 +119,7 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
     var statsKey by remember { mutableIntStateOf(0) }
     var showSplash by rememberSaveable { mutableStateOf(!settings.reducedMotion) }
     LaunchedEffect(settings.reducedMotion) {
-        if (settings.reducedMotion) showSplash = false else { delay(1100L); showSplash = false }
+        if (settings.reducedMotion) showSplash = false else { delay(2200L); showSplash = false }
     }
     var updateInfo by remember { mutableStateOf<UpdateCheckResult?>(null) }
 
@@ -183,7 +195,7 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
                         selected = tabIdx == idx,
                         onClick = { tabIdx = idx },
                         icon = { Icon(item.icon, lbl) },
-                        label = { Text(lbl, fontSize = 11.sp) },
+                        label = { Text(lbl, fontSize = 9.5.sp, maxLines = 1) },
                         alwaysShowLabel = true,
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = OnPrimaryColor,
@@ -209,7 +221,7 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
                 Surface(color = CardDark, shape = RoundedCornerShape(50), border = BorderStroke(1.dp, OfflineGreen.copy(alpha = 0.45f))) {
                     Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(OfflineGreen)); Spacer(Modifier.width(4.dp))
-                        Text("v6.6", fontSize = 10.sp, color = OfflineGreen)
+                        Text("v6.8", fontSize = 10.sp, color = OfflineGreen)
                     }
                 }
                 IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.Settings, "Settings", tint = GoldHighlight) }
@@ -291,8 +303,8 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
                     onOpenQuran = { activeSurah = null; tabIdx = 1 },
                     onOpenLastRead = { surah -> activeSurah = surah; tabIdx = 1 },
                     onOpenSalah = { tabIdx = 2 },
-                    onOpenLibraryDuas = { tabIdx = 3 },
-                    onOpenTools = { tabIdx = 4 },
+                    onOpenLibraryDuas = { tabIdx = 4 },
+                    onOpenTools = { tabIdx = 5 },
                     onOpenSettings = { showSettings = true },
                     onOpenPhoto = { showPhoto = true }
                 )
@@ -305,20 +317,109 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
                     onSelectSurah = { activeSurah = it }
                 )
                 2 -> SalahScreen(db, settings, prefs, isBn)
-                3 -> LibraryScreen(db, settings, prefs, isBn)
-                4 -> ToolsHubScreen(db, vaultDb, settings, prefs, isBn) { statsKey++ }
+                3 -> KhutbahScreen(isBn)
+                4 -> LibraryScreen(db, settings, prefs, isBn)
+                5 -> ToolsHubScreen(db, vaultDb, settings, prefs, isBn) { statsKey++ }
             }
         }
     }
 
     if (showSplash) Dialog({ showSplash = false }, DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().background(MatteBlack).clickable { showSplash = false }, contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Image(painterResource(R.drawable.sakinah_icon), "SAKINAH", modifier = Modifier.size(110.dp).clip(RoundedCornerShape(28.dp)).border(2.dp, GoldPrimary, RoundedCornerShape(28.dp)))
-                Text("SAKINAH", color = GoldHighlight, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
-                Text("سَكِينَة", color = GoldPrimary, fontSize = 26.sp)
-                Text(if (isBn) "ইলম, ইবাদত ও জীবনের প্রশান্ত সঙ্গী" else "Calm Islamic Companion", color = TextSecondary, fontSize = 12.sp)
+        val logoScale = remember { Animatable(0.75f) }
+        val logoAlpha = remember { Animatable(0f) }
+        val titleAlpha = remember { Animatable(0f) }
+        val taglineAlpha = remember { Animatable(0f) }
+        val infiniteRing = rememberInfiniteTransition(label = "splash_ring")
+        val ringAngle by infiniteRing.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "ring_angle"
+        )
+        LaunchedEffect(Unit) {
+            launch { logoAlpha.animateTo(1f, tween(500)) }
+            launch { logoScale.animateTo(1f, tween(650)) }
+            delay(320L)
+            launch { titleAlpha.animateTo(1f, tween(550)) }
+            delay(380L)
+            launch { taglineAlpha.animateTo(1f, tween(600)) }
+        }
+        Box(
+            Modifier.fillMaxSize().background(MatteBlack).clickable { showSplash = false },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.padding(24.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(154.dp)
+                        .graphicsLayer {
+                            scaleX = logoScale.value
+                            scaleY = logoScale.value
+                            alpha = logoAlpha.value
+                        }
+                ) {
+                    Canvas(modifier = Modifier.size(154.dp)) {
+                        drawCircle(
+                            color = GoldPrimary.copy(alpha = 0.22f),
+                            style = Stroke(width = 3.dp.toPx())
+                        )
+                        drawArc(
+                            color = GoldHighlight,
+                            startAngle = ringAngle,
+                            sweepAngle = 115f,
+                            useCenter = false,
+                            style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                        drawArc(
+                            color = GoldPrimary.copy(alpha = 0.6f),
+                            startAngle = (ringAngle + 180f) % 360f,
+                            sweepAngle = 55f,
+                            useCenter = false,
+                            style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
+                    Image(
+                        painterResource(R.drawable.sakinah_icon),
+                        "SAKINAH",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(116.dp)
+                            .clip(CircleShape)
+                            .border(1.5.dp, GoldPrimary.copy(alpha = 0.7f), CircleShape)
+                    )
+                }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.graphicsLayer { alpha = titleAlpha.value }
+                ) {
+                    Text("সাকীনাহ", color = GoldHighlight, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                    Text("SAKINAH • سَكِينَة", color = GoldPrimary, fontSize = 16.sp, letterSpacing = 2.2.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Text(
+                    if (isBn) "ইলম, ইবাদত ও জীবনের প্রশান্ত সঙ্গী" else "Calm Islamic Companion",
+                    color = TextSecondary,
+                    fontSize = 13.sp,
+                    modifier = Modifier.graphicsLayer { alpha = taglineAlpha.value }
+                )
             }
+            Text(
+                "© 2026–2027 Abdur Rahman • Graphics IT",
+                color = TextSecondary.copy(alpha = 0.65f),
+                fontSize = 10.sp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 28.dp)
+                    .graphicsLayer { alpha = taglineAlpha.value }
+            )
         }
     }
     if (showSettings) SettingsSheet(settings, prefs, db, isBn, onPickAvatar = { avatarPicker.launch("image/*") }, onDataRestored = { statsKey++ }) { showSettings = false }
@@ -629,6 +730,44 @@ private fun SettingsSheet(
                             TextButton(onClick = { try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(st.downloadUrl))) } catch (_: Exception) {} }) {
                                 Text(if (isBn) "GitHub থেকে ডাউনলোড করুন" else "Download from GitHub", color = GoldHighlight, fontSize = 11.sp)
                             }
+                        }
+                    }
+                }
+            }
+
+            // Developer, Website & Copyright Protection Card (v6.8)
+            Card(
+                Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(CardDark),
+                border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.45f))
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        if (isBn) "ডেভেলপার, ওয়েবসাইট ও কপিরাইট" else "Developer, Website & Copyright",
+                        color = GoldHighlight, fontWeight = FontWeight.Bold, fontSize = 13.sp
+                    )
+                    Text(
+                        if (isBn) "© ২০২৬–২০২৭ সাকীনাহ (SAKINAH) • নির্মাতা: আবদুর রহমান (Graphics IT)। অ্যাপের ডিজাইন, লোগো, লেআউট ও মৌলিক কোড সর্বস্বত্ব সংরক্ষিত — অনুমতি ছাড়া কপি বা ক্লোন অ্যাপ তৈরি নিষিদ্ধ।"
+                        else "© 2026–2027 SAKINAH • Developed by Abdur Rahman (Graphics IT). App code, branding, design & original compilations are All Rights Reserved.",
+                        color = TextSecondary, fontSize = 11.sp, lineHeight = 17.sp
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = {
+                                try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://graphics-it.cyou"))) } catch (_: Exception) {}
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("graphics-it.cyou", color = GoldHighlight, fontSize = 11.sp, maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                try { ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:info@graphics-it.cyou"))) } catch (_: Exception) {}
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (isBn) "ইমেইল করুন" else "Email", color = GoldHighlight, fontSize = 11.sp, maxLines = 1)
                         }
                     }
                 }
