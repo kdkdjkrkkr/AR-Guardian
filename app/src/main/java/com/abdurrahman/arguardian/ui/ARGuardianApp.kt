@@ -65,7 +65,7 @@ import java.time.chrono.HijrahDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private const val CURRENT_APP_VERSION = "6.3.0"
+private const val CURRENT_APP_VERSION = "6.5.0"
 
 private data class NavItem(val icon: ImageVector, val bn: String, val en: String)
 private val navItems = listOf(
@@ -208,7 +208,7 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
                 Surface(color = CardDark, shape = RoundedCornerShape(50), border = BorderStroke(1.dp, OfflineGreen.copy(alpha = 0.45f))) {
                     Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(OfflineGreen)); Spacer(Modifier.width(4.dp))
-                        Text("v6.3", fontSize = 10.sp, color = OfflineGreen)
+                        Text("v6.5", fontSize = 10.sp, color = OfflineGreen)
                     }
                 }
                 IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.Settings, "Settings", tint = GoldHighlight) }

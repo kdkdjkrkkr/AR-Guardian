@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.abdurrahman.arguardian.data.GuardianPreferences
 import com.abdurrahman.arguardian.data.GuardianSettings
+import com.abdurrahman.arguardian.data.bdHolidays2027
+import com.abdurrahman.arguardian.data.bdOptionalMuslimHolidays2027
 import com.abdurrahman.arguardian.ui.fmtNum
 import com.abdurrahman.arguardian.ui.theme.*
 import kotlinx.coroutines.launch
@@ -223,6 +225,60 @@ fun CalendarScreen(settings: GuardianSettings, prefs: GuardianPreferences, isBn:
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
+                }
+            }
+        }
+
+        // 4. Official 2027 Bangladesh Public Holidays
+        Spacer(Modifier.height(6.dp))
+        Text(
+            if (isBn) "২০২৭ সালের সরকারি ছুটি (বাংলাদেশ)" else "2027 Public Holidays (Bangladesh)",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = GoldHighlight
+        )
+        Text(
+            if (isBn) "সূত্র: জনপ্রশাসন মন্ত্রণালয় প্রজ্ঞাপন (০৫ নভেম্বর ২০২৬) • *চাঁদ দেখার ওপর নির্ভরশীল" else "Source: Ministry of Public Administration (05 Nov 2026) • *Subject to moon sighting",
+            fontSize = 10.sp,
+            color = TextSecondary
+        )
+        bdHolidays2027.forEach { h ->
+            Card(
+                Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(CardDark),
+                border = BorderStroke(1.dp, if (h.isMoonDependent) GoldPrimary.copy(alpha = 0.4f) else CardBorder)
+            ) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(if (isBn) h.nameBn else h.nameEn, color = GoldHighlight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("${h.dateLabel} (${h.dayOfWeekBn})", color = TextPrimary, fontSize = 11.sp)
+                    }
+                    Surface(color = SurfaceDark, shape = RoundedCornerShape(50), border = BorderStroke(1.dp, CardBorder)) {
+                        Text(h.typeBn, fontSize = 9.sp, color = if (h.isMoonDependent) OfflineGreen else TextSecondary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                    }
+                }
+            }
+        }
+        Text(
+            if (isBn) "ঐচ্ছিক মুসলিম ছুটি ২০২৭ (সর্বোচ্চ ৩টি)" else "Optional Muslim Holidays 2027 (max 3/year)",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = GoldMuted
+        )
+        bdOptionalMuslimHolidays2027.forEach { h ->
+            Card(
+                Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(SurfaceDark),
+                border = BorderStroke(1.dp, CardBorder)
+            ) {
+                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (isBn) h.nameBn else h.nameEn, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Text("${h.dateLabel} • ${h.dayOfWeekBn}", color = TextSecondary, fontSize = 10.sp)
+                    }
+                    Text(if (isBn) "ঐচ্ছিক" else "Optional", fontSize = 10.sp, color = GoldMuted)
                 }
             }
         }

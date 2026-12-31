@@ -88,8 +88,11 @@ fun HomeScreen(
 
     val today = now.toLocalDate()
     val todayKey = today.toString()
+    var selectedCheckDate by remember { mutableStateOf(today) }
+    val selectedDateKey = selectedCheckDate.toString()
+    val isCheckingToday = selectedCheckDate == today
     var checkKey by remember { mutableIntStateOf(0) }
-    val dayStatuses = remember(todayKey, checkKey) { tracker.getDayMap(todayKey) }
+    val dayStatuses = remember(selectedDateKey, todayKey, checkKey) { tracker.getEffectiveDayMap(selectedCheckDate, today) }
     val summary30 = remember(todayKey, checkKey) { tracker.summaryLastNDays(30, today) }
     val lastMonthYm = remember(today) { YearMonth.from(today).minusMonths(1) }
     val lastMonthSummary = remember(today, checkKey) { tracker.summaryForMonth(lastMonthYm) }
@@ -111,12 +114,13 @@ fun HomeScreen(
     val spotlight = remember(today, settings.hijriOffsetDays) { FestivalHelper.spotlightForDate(today, settings.hijriOffsetDays) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // 1. Visible Profile Card (Avatar, Name, Date & Location)
+        val isFestive = spotlight?.isMajorFestival == true
+        // 1. Visible Profile Card (Avatar, Name, Date & Location + Auto-Festival Theme)
         Card(
             Modifier.fillMaxWidth().clickable { onOpenSettings() },
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(CardDark),
-            border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.35f))
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(if (isFestive) GoldPrimary.copy(alpha = 0.14f) else CardDark),
+            border = BorderStroke(if (isFestive) 1.5.dp else 1.dp, if (isFestive) GoldPrimary else GoldPrimary.copy(alpha = 0.35f))
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(14.dp),
@@ -286,17 +290,35 @@ fun HomeScreen(
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (isBn) "নামাজ চেক-ইন (সময় হলেই চালু)" else "Salah Check-in (Time-locked)",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = GoldHighlight
-                    )
-                    Row {
-                        TextButton(onClick = { showMonthlyReport = !showMonthlyReport }) {
+                    Column {
+                        Text(
+                            if (isBn) "নামাজ চেক-ইন" else "Salah Check-in",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = GoldHighlight
+                        )
+                        Text(
+                            if (isCheckingToday) (if (isBn) "আজ • সময় হলেই চালু" else "Today • Time-locked")
+                            else (if (isBn) "আগের দিন: $selectedDateKey (এডিট করুন)" else "Past day: $selectedDateKey"),
+                            fontSize = 10.sp,
+                            color = if (isCheckingToday) TextSecondary else WarnAmber
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { selectedCheckDate = selectedCheckDate.minusDays(1) }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Rounded.ChevronLeft, null, tint = GoldHighlight, modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(
+                            onClick = { if (selectedCheckDate.isBefore(today)) selectedCheckDate = selectedCheckDate.plusDays(1) },
+                            enabled = selectedCheckDate.isBefore(today),
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(Icons.Rounded.ChevronRight, null, tint = if (selectedCheckDate.isBefore(today)) GoldHighlight else CardBorder, modifier = Modifier.size(18.dp))
+                        }
+                        TextButton(onClick = { showMonthlyReport = !showMonthlyReport }, contentPadding = PaddingValues(horizontal = 6.dp)) {
                             Text(if (isBn) "৩০ দিন" else "30d", fontSize = 11.sp, color = OfflineGreen)
                         }
-                        TextButton(onClick = { showRakat = !showRakat }) {
+                        TextButton(onClick = { showRakat = !showRakat }, contentPadding = PaddingValues(horizontal = 6.dp)) {
                             Text(if (isBn) "রাকাত" else "Rakat", fontSize = 11.sp, color = GoldPrimary)
                         }
                     }
@@ -306,7 +328,7 @@ fun HomeScreen(
                     val timeList = listOf(sch.fajr, sch.dhuhr, sch.asr, sch.maghrib, sch.isha)
                     fivePrayers.forEachIndexed { idx, (key, pair) ->
                         val pTime = timeList[idx]
-                        val isUnlocked = !now.toLocalTime().isBefore(pTime)
+                        val isUnlocked = !isCheckingToday || !now.toLocalTime().isBefore(pTime)
                         val st = dayStatuses[key] ?: PrayerStatus.NONE
                         val accent = when (st) {
                             PrayerStatus.JAMAAT -> OfflineGreen
@@ -347,6 +369,32 @@ fun HomeScreen(
                                     Text(pair.second, fontSize = 8.sp, color = GoldHighlight)
                                 }
                             }
+                        }
+                    }
+                }
+
+                // Constructive Self-Accountability / Kaffarah reminder when Qaza or Missed > 0
+                if (summary30.qaza > 0 || summary30.missed > 0) {
+                    Surface(
+                        color = DangerRed.copy(alpha = 0.10f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                if (isBn) "আত্মশুদ্ধি ও কাফফারা রিমাইন্ডার" else "Self-Accountability Reminder",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = DangerRed
+                            )
+                            Text(
+                                if (isBn) "গত ৩০ দিনে আপনার কাযা ${fmtNum(summary30.qaza.toString(), true)}টি ও বাদ ${fmtNum(summary30.missed.toString(), true)}টি। দেরি না করে তওবা, কাযা আদায়, ১০০× ইস্তিগফার ও সাধ্যমতো সদকা করুন।"
+                                else "Last 30 days: ${summary30.qaza} Qaza & ${summary30.missed} Missed. Repent sincerely, make up missed prayers, recite 100× istighfar, and give voluntary sadaqah.",
+                                fontSize = 11.sp,
+                                color = TextPrimary,
+                                lineHeight = 16.sp
+                            )
                         }
                     }
                 }
@@ -441,8 +489,8 @@ fun HomeScreen(
                     ).forEach { (st, color, label) ->
                         OutlinedButton(
                             onClick = {
-                                tracker.setStatus(todayKey, prayerKey, st)
-                                db.setIbadah(todayKey, prayerKey, st == PrayerStatus.JAMAAT || st == PrayerStatus.ALONE)
+                                tracker.setStatus(selectedDateKey, prayerKey, st)
+                                db.setIbadah(selectedDateKey, prayerKey, st == PrayerStatus.JAMAAT || st == PrayerStatus.ALONE)
                                 checkKey++
                                 pickPrayerForStatus = null
                             },

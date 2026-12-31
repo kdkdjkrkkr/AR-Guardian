@@ -1,7 +1,10 @@
 package com.abdurrahman.arguardian.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -9,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.abdurrahman.arguardian.data.*
@@ -21,18 +25,203 @@ import kotlinx.coroutines.delay
 @Composable
 fun HubScreen(db: GuardianDatabase, settings: GuardianSettings, isBn: Boolean, onDataChanged: () -> Unit) {
     var subTab by remember { mutableIntStateOf(0) }
+    var showCalcDialog by remember { mutableStateOf(false) }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(subTab == 0, { subTab = 0 }, { Text(if (isBn) "পড়াশোনা" else "Study", fontSize = 11.sp) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = MatteBlack))
-            FilterChip(subTab == 1, { subTab = 1 }, { Text("Graphics IT", fontSize = 11.sp) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = MatteBlack))
-            FilterChip(subTab == 2, { subTab = 2 }, { Text(if (isBn) "হিসাব" else "Finance", fontSize = 11.sp) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = MatteBlack))
+            FilterChip(subTab == 0, { subTab = 0 }, { Text(if (isBn) "পড়াশোনা" else "Study", fontSize = 11.sp) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = OnPrimaryColor))
+            FilterChip(subTab == 1, { subTab = 1 }, { Text("Graphics IT", fontSize = 11.sp) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = OnPrimaryColor))
+            FilterChip(subTab == 2, { subTab = 2 }, { Text(if (isBn) "হিসাব" else "Finance", fontSize = 11.sp) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = OnPrimaryColor))
         }
         when (subTab) {
             0 -> StudyTab(db, isBn, onDataChanged)
             1 -> WorkTab(db, settings.currencySymbol, isBn, onDataChanged)
             2 -> FinanceTab(db, settings, isBn)
         }
+
+        // Compact bottom-left floating-style Calculator + Currency Converter icon button
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.Start,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SmallFloatingActionButton(
+                onClick = { showCalcDialog = true },
+                containerColor = GoldPrimary,
+                contentColor = OnPrimaryColor,
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Rounded.Calculate, contentDescription = if (isBn) "ক্যালকুলেটর" else "Calculator")
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (isBn) "ক্যালকুলেটর ও মুদ্রা রূপান্তর" else "Calculator & Currency",
+                fontSize = 11.sp,
+                color = GoldHighlight,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
     }
+
+    if (showCalcDialog) {
+        HubCalculatorDialog(isBn = isBn, onDismiss = { showCalcDialog = false })
+    }
+}
+
+@Composable
+private fun HubCalculatorDialog(isBn: Boolean, onDismiss: () -> Unit) {
+    var mode by remember { mutableIntStateOf(0) } // 0 = Calc, 1 = Currency
+    var num1 by remember { mutableStateOf("") }
+    var num2 by remember { mutableStateOf("") }
+    var op by remember { mutableStateOf("+") }
+
+    // Approximate reference rates against 1 USD (user-editable conversion helper)
+    val ratePerUsd = remember {
+        mapOf(
+            "USD" to 1.0,
+            "BDT" to 121.0,
+            "SAR" to 3.75,
+            "MYR" to 4.45,
+            "GBP" to 0.79,
+            "EUR" to 0.92
+        )
+    }
+    var convAmt by remember { mutableStateOf("100") }
+    var fromCur by remember { mutableStateOf("USD") }
+    var toCur by remember { mutableStateOf("BDT") }
+
+    val calcResult = remember(num1, num2, op) {
+        val a = parseBnDouble(num1)
+        val b = parseBnDouble(num2)
+        when (op) {
+            "+" -> "%.2f".format(a + b)
+            "−" -> "%.2f".format(a - b)
+            "×" -> "%.2f".format(a * b)
+            "÷" -> if (b != 0.0) "%.2f".format(a / b) else (if (isBn) "০ দিয়ে ভাগ করা যায় না" else "Cannot divide by 0")
+            else -> "0"
+        }
+    }
+
+    val convResult = remember(convAmt, fromCur, toCur) {
+        val v = parseBnDouble(convAmt)
+        val fRate = ratePerUsd[fromCur] ?: 1.0
+        val tRate = ratePerUsd[toCur] ?: 1.0
+        val usdVal = if (fRate > 0) v / fRate else 0.0
+        "%.2f".format(usdVal * tRate)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceDark,
+        title = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilterChip(
+                    selected = mode == 0,
+                    onClick = { mode = 0 },
+                    label = { Text(if (isBn) "ক্যালকুলেটর" else "Calc", fontSize = 11.sp) },
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = OnPrimaryColor)
+                )
+                FilterChip(
+                    selected = mode == 1,
+                    onClick = { mode = 1 },
+                    label = { Text(if (isBn) "মুদ্রা রূপান্তর" else "Currency", fontSize = 11.sp) },
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = OnPrimaryColor)
+                )
+            }
+        },
+        text = {
+            if (mode == 0) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = num1,
+                        onValueChange = { num1 = filterNumInput(it, true, 16) },
+                        label = { Text(if (isBn) "১ম সংখ্যা" else "First number") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("+", "−", "×", "÷").forEach { sym ->
+                            FilterChip(
+                                selected = op == sym,
+                                onClick = { op = sym },
+                                label = { Text(sym, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = OnPrimaryColor),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = num2,
+                        onValueChange = { num2 = filterNumInput(it, true, 16) },
+                        label = { Text(if (isBn) "২য় সংখ্যা" else "Second number") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Surface(color = CardDark, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.45f)), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(if (isBn) "ফলাফল" else "Result", fontSize = 10.sp, color = TextSecondary)
+                            Text(
+                                fmtNum(calcResult, isBn),
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = OfflineGreen,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = convAmt,
+                        onValueChange = { convAmt = filterNumInput(it, true, 16) },
+                        label = { Text(if (isBn) "পরিমাণ" else "Amount") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(if (isBn) "থেকে (From):" else "From:", fontSize = 10.sp, color = TextSecondary)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        ratePerUsd.keys.forEach { code ->
+                            FilterChip(
+                                selected = fromCur == code,
+                                onClick = { fromCur = code },
+                                label = { Text(code, fontSize = 10.sp) },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = OnPrimaryColor)
+                            )
+                        }
+                    }
+                    Text(if (isBn) "রূপান্তর (To):" else "To:", fontSize = 10.sp, color = TextSecondary)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        ratePerUsd.keys.forEach { code ->
+                            FilterChip(
+                                selected = toCur == code,
+                                onClick = { toCur = code },
+                                label = { Text(code, fontSize = 10.sp) },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = OnPrimaryColor)
+                            )
+                        }
+                    }
+                    Surface(color = CardDark, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, OfflineGreen.copy(alpha = 0.5f)), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("${fmtNum(convAmt, isBn)} $fromCur ≈", fontSize = 11.sp, color = TextSecondary)
+                            Text("${fmtNum(convResult, isBn)} $toCur", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = OfflineGreen)
+                            Text(if (isBn) "*আনুমানিক অফলাইন রেট" else "*Approximate offline rate", fontSize = 9.sp, color = TextSecondary)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { num1 = ""; num2 = ""; convAmt = "100" }) {
+                Text(if (isBn) "মুছুন" else "Clear", color = GoldHighlight)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(if (isBn) "বন্ধ" else "Close", color = TextSecondary)
+            }
+        }
+    )
 }
 
 @Composable
@@ -51,12 +240,12 @@ private fun StudyTab(db: GuardianDatabase, isBn: Boolean, onDataChanged: () -> U
                 Text(fmtNum(String.format("%02d:%02d", secs / 60, secs % 60), isBn), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = GoldHighlight)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button(onClick = { running = !running }, colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = MatteBlack)) { Text(if (running) (if (isBn) "থামান" else "Pause") else (if (isBn) "শুরু" else "Start")) }
+                Button(onClick = { running = !running }, colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = OnPrimaryColor)) { Text(if (running) (if (isBn) "থামান" else "Pause") else (if (isBn) "শুরু" else "Start")) }
                 OutlinedButton(onClick = { running = false; secs = 1500 }) { Text(if (isBn) "রিসেট" else "Reset", color = GoldHighlight) }
             }
         }
     }
-    Button(onClick = { showAdd = true }, colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = MatteBlack), modifier = Modifier.fillMaxWidth()) { Text(if (isBn) "+ পড়ার কাজ / পরীক্ষা" else "+ Add Study Task", fontWeight = FontWeight.Bold) }
+    Button(onClick = { showAdd = true }, colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = OnPrimaryColor), modifier = Modifier.fillMaxWidth()) { Text(if (isBn) "+ পড়ার কাজ / পরীক্ষা" else "+ Add Study Task", fontWeight = FontWeight.Bold) }
     tasks.forEach { t ->
         Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark), border = BorderStroke(1.dp, if (t.isDone) OfflineGreen.copy(alpha = 0.5f) else CardBorder), modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -72,7 +261,7 @@ private fun StudyTab(db: GuardianDatabase, isBn: Boolean, onDataChanged: () -> U
             onDismissRequest = { showAdd = false }, containerColor = SurfaceDark,
             title = { Text(if (isBn) "নতুন পড়ার টাস্ক" else "New Study Task", color = GoldHighlight) },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(sub, { sub = it }, label = { Text(if (isBn) "বিষয়" else "Subject") }, singleLine = true); OutlinedTextField(title, { title = it }, label = { Text(if (isBn) "কাজ" else "Task") }, singleLine = true); OutlinedTextField(dt, { dt = it }, label = { Text(if (isBn) "তারিখ" else "Date") }, singleLine = true) } },
-            confirmButton = { Button(onClick = { if (title.isNotBlank()) { db.saveStudyTask(StudyTaskEntity(subject = sub, title = title, examDate = dt)); k++; onDataChanged(); showAdd = false } }, colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = MatteBlack)) { Text(if (isBn) "সেভ" else "Save") } },
+            confirmButton = { Button(onClick = { if (title.isNotBlank()) { db.saveStudyTask(StudyTaskEntity(subject = sub, title = title, examDate = dt)); k++; onDataChanged(); showAdd = false } }, colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = OnPrimaryColor)) { Text(if (isBn) "সেভ" else "Save") } },
             dismissButton = { TextButton(onClick = { showAdd = false }) { Text(if (isBn) "বাতিল" else "Cancel") } }
         )
     }
@@ -84,7 +273,7 @@ private fun WorkTab(db: GuardianDatabase, cur: String, isBn: Boolean, onDataChan
     val list = remember(k) { db.getWorkProjects() }
     var showAdd by remember { mutableStateOf(false) }
 
-    Button(onClick = { showAdd = true }, colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = MatteBlack), modifier = Modifier.fillMaxWidth()) { Text(if (isBn) "+ নতুন Graphics IT প্রজেক্ট" else "+ Add Project", fontWeight = FontWeight.Bold) }
+    Button(onClick = { showAdd = true }, colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = OnPrimaryColor), modifier = Modifier.fillMaxWidth()) { Text(if (isBn) "+ নতুন Graphics IT প্রজেক্ট" else "+ Add Project", fontWeight = FontWeight.Bold) }
     list.forEach { p ->
         Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark), border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.25f)), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -107,7 +296,7 @@ private fun WorkTab(db: GuardianDatabase, cur: String, isBn: Boolean, onDataChan
             onDismissRequest = { showAdd = false }, containerColor = SurfaceDark,
             title = { Text(if (isBn) "নতুন প্রজেক্ট" else "New Project", color = GoldHighlight) },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(t, { t = it }, label = { Text("Title") }, singleLine = true); OutlinedTextField(c, { c = it }, label = { Text("Client") }, singleLine = true); OutlinedTextField(d, { d = it }, label = { Text("Deadline") }, singleLine = true); OutlinedTextField(a, { a = filterNumInput(it, true) }, label = { Text("Amount ($cur)") }, singleLine = true) } },
-            confirmButton = { Button(onClick = { if (t.isNotBlank()) { db.saveWorkProject(WorkProjectEntity(title = t, client = c, deadline = d, amount = parseBnDouble(a), paymentStatus = "Unpaid", stage = "Pending")); k++; onDataChanged(); showAdd = false } }, colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = MatteBlack)) { Text("Save") } },
+            confirmButton = { Button(onClick = { if (t.isNotBlank()) { db.saveWorkProject(WorkProjectEntity(title = t, client = c, deadline = d, amount = parseBnDouble(a), paymentStatus = "Unpaid", stage = "Pending")); k++; onDataChanged(); showAdd = false } }, colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = OnPrimaryColor)) { Text("Save") } },
             dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } }
         )
     }
@@ -135,7 +324,7 @@ private fun FinanceTab(db: GuardianDatabase, settings: GuardianSettings, isBn: B
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf("EXPENSE" to (if (isBn) "খরচ" else "Expense"), "SHOP" to (if (isBn) "বাজার" else "Shopping"), "INCOME" to (if (isBn) "আয়" else "Income")).forEach { (key, lbl) ->
-            FilterChip(type == key, { type = key }, { Text(lbl, fontSize = 11.sp) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = MatteBlack))
+            FilterChip(type == key, { type = key }, { Text(lbl, fontSize = 11.sp) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GoldPrimary, selectedLabelColor = OnPrimaryColor))
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

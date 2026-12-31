@@ -14,6 +14,22 @@ data class DailySpotlight(
 )
 
 object FestivalHelper {
+    private fun isLastFridayOfRamadan(date: LocalDate, offsetDays: Int): Boolean {
+        if (date.dayOfWeek != DayOfWeek.FRIDAY) return false
+        val h = HijrahDate.from(date.plusDays(offsetDays.toLong()))
+        if (h.get(ChronoField.MONTH_OF_YEAR) != 9) return false
+        val nextFri = HijrahDate.from(date.plusDays(7L + offsetDays.toLong()))
+        return nextFri.get(ChronoField.MONTH_OF_YEAR) != 9
+    }
+
+    private fun isLastWednesdayOfSafar(date: LocalDate, offsetDays: Int): Boolean {
+        if (date.dayOfWeek != DayOfWeek.WEDNESDAY) return false
+        val h = HijrahDate.from(date.plusDays(offsetDays.toLong()))
+        if (h.get(ChronoField.MONTH_OF_YEAR) != 2) return false
+        val nextWed = HijrahDate.from(date.plusDays(7L + offsetDays.toLong()))
+        return nextWed.get(ChronoField.MONTH_OF_YEAR) != 2
+    }
+
     fun spotlightForDate(date: LocalDate, hijriOffsetDays: Int = 0): DailySpotlight? {
         val h = HijrahDate.from(date.plusDays(hijriOffsetDays.toLong()))
         val hm = h.get(ChronoField.MONTH_OF_YEAR)
@@ -34,6 +50,13 @@ object FestivalHelper {
                 "Offer Eid prayer, perform Qurbani, recite Takbirat of Tashriq, and share with family & those in need.",
                 isMajorFestival = true
             )
+            hm == 12 && hd in 11..13 -> DailySpotlight(
+                "আইয়ামে তাশরীক (${hd} জিলহজ্জ)",
+                "Days of Tashriq ($hd Dhul-Hijjah)",
+                "প্রত্যেক ফরজ নামাজের পর তাকবীরে তাশরীক পাঠ করুন এবং কুরবানির মাধ্যমে আল্লাহর শুকরিয়া আদায় করুন।",
+                "Recite Takbirat of Tashriq after every fard prayer and give thanks to Allah.",
+                isMajorFestival = true
+            )
             hm == 12 && hd == 9 -> DailySpotlight(
                 "আরাফার দিন (৯ জিলহজ্জ)",
                 "Day of Arafah (9 Dhul-Hijjah)",
@@ -41,11 +64,46 @@ object FestivalHelper {
                 "Fasting on the Day of Arafah is highly recommended for non-pilgrims, along with abundant dhikr and dua.",
                 isMajorFestival = true
             )
+            hm == 1 && hd == 1 -> DailySpotlight(
+                "হিজরি নববর্ষ মোবারক (১ মহররম)",
+                "Islamic New Year (1 Muharram)",
+                "নতুন হিজরি বছরের শুরুতে আল্লাহর কাছে ঈমান, সুস্থতা ও বরকতময় জীবনের দোয়া করুন।",
+                "Welcome the new Hijri year with gratitude, reflection, and prayers for barakah.",
+                isMajorFestival = true
+            )
             hm == 1 && hd == 10 -> DailySpotlight(
-                "আশুরা (১০ মহররম)",
+                "পবিত্র আশুরা (১০ মহররম)",
                 "Day of Ashura (10 Muharram)",
                 "আজকের সাথে ৯ বা ১১ মহররম মিলিয়ে রোজা রাখা সুন্নাত এবং বেশি বেশি তওবা ও দোয়া করা।",
                 "Fast on the 10th alongside the 9th or 11th of Muharram, with sincere repentance and remembrance.",
+                isMajorFestival = true
+            )
+            hm == 3 && hd == 12 -> DailySpotlight(
+                "ঈদে মিলাদুন্নবী (সা.) — ১২ রবিউল আউয়াল",
+                "12th Rabi' al-Awwal",
+                "আজ রাসূলুল্লাহ (সা.)-এর সীরাত আলোচনা, বেশি বেশি দরূদ শরীফ পাঠ এবং তাঁর সুন্নাত জীবনে বাস্তবায়নের সংকল্প করুন।",
+                "Reflect on the Seerah of the Prophet (peace be upon him), send abundant salawat, and revive his Sunnah.",
+                isMajorFestival = true
+            )
+            hm == 4 && hd == 11 -> DailySpotlight(
+                "ফাতেহা-ই-ইয়াজদাহাম (১১ রবিউস সানি)",
+                "Fateha-e-Yazdaham (11 Rabi' al-Thani)",
+                "নেক বান্দাদের স্মরণ, কুরআন তেলাওয়াত, ইস্তিগফার ও দান-সদকার মাধ্যমে আল্লাহর সন্তুষ্টি কামনা করুন।",
+                "Remember Allah with Quran recitation, istighfar, and charity.",
+                isMajorFestival = true
+            )
+            isLastWednesdayOfSafar(date, hijriOffsetDays) -> DailySpotlight(
+                "আখেরি চাহার সোম্বা (সফর মাসের শেষ বুধবার)",
+                "Akheri Chahar Somba",
+                "দরূদ শরীফ, শুকরানা নফল ইবাদত ও দোয়ার মাধ্যমে আল্লাহর কাছে সুস্থতা ও কল্যাণ প্রার্থনা করুন।",
+                "Offer gratitude, salawat, and personal prayers for well-being and guidance.",
+                isMajorFestival = true
+            )
+            isLastFridayOfRamadan(date, hijriOffsetDays) -> DailySpotlight(
+                "জুমাতুল বিদা (রমজানের শেষ শুক্রবার)",
+                "Jumatul Bida (Last Friday of Ramadan)",
+                "রমজানের শেষ জুম্মায় সূরা আল-কাহাফ তেলাওয়াত, আগেভাগে মসজিদে উপস্থিতি ও আন্তরিক দোয়ায় শরীক হোন।",
+                "Recite Surah Al-Kahf, arrive early for Jummah, and make heartfelt dua in this blessed farewell Friday.",
                 isMajorFestival = true
             )
             hm == 9 && hd >= 21 && hd % 2 == 1 -> DailySpotlight(
@@ -63,15 +121,15 @@ object FestivalHelper {
                 isMajorFestival = false
             )
             hm == 8 && hd == 15 -> DailySpotlight(
-                "১৫ শাবান (শবে বরাত)",
-                "15th of Shaban",
-                "ব্যক্তিগত ইবাদত, নফল নামাজ, ইস্তিগফার ও দোয়ার মাধ্যমে রাতটি কাটানো (হাদিসের নির্দেশনা অনুযায়ী শির্ক ও বিদ্বেষমুক্ত অন্তর রাখা)।",
+                "শবে বরাত (১৫ শাবান)",
+                "Shab-e-Barat (15th of Shaban)",
+                "ব্যক্তিগত ইবাদত, নফল নামাজ, ইস্তিগফার ও দোয়ার মাধ্যমে রাতটি কাটানো (শির্ক ও বিদ্বেষমুক্ত অন্তর রাখা)।",
                 "Keep the heart free from malice & shirk, engage in sincere repentance, personal dua, and voluntary worship.",
                 isMajorFestival = true
             )
             hm == 7 && hd == 27 -> DailySpotlight(
-                "২৭ রজব (মেরাজের স্মৃতি)",
-                "27th of Rajab (Isra & Mi'raj)",
+                "শবে মিরাজ (২৭ রজব)",
+                "Shab-e-Miraj (27th of Rajab)",
                 "পাঁচ ওয়াক্ত নামাজের গুরুত্ব স্মরণ করে আজকের নামাজগুলো মনোযোগ ও জামাতের সাথে আদায়ের চেষ্টা করুন।",
                 "Reflect on the gift of the five daily prayers and pray attentively in congregation.",
                 isMajorFestival = true
@@ -81,6 +139,13 @@ object FestivalHelper {
                 "Ayyam al-Beed (13th–15th Hijri)",
                 "আরবি মাসের ১৩, ১৪ ও ১৫ তারিখে নফল রোজা রাখা রাসূলুল্লাহ (সা.)-এর সুন্নাত।",
                 "Fasting on the 13th, 14th, and 15th of the lunar month is a recommended Sunnah.",
+                isMajorFestival = false
+            )
+            date.dayOfWeek == DayOfWeek.FRIDAY -> DailySpotlight(
+                "জুম্মা মোবারক!",
+                "Jummah Mubarak!",
+                "আজ সূরা আল-কাহাফ তেলাওয়াত, বেশি দরূদ পাঠ ও সময়ের আগেই মসজিদে যাওয়ার প্রস্তুতি নিন।",
+                "Recite Surah Al-Kahf, send abundant salawat, and arrive early for Jummah.",
                 isMajorFestival = false
             )
             date.dayOfWeek == DayOfWeek.MONDAY || date.dayOfWeek == DayOfWeek.THURSDAY -> DailySpotlight(

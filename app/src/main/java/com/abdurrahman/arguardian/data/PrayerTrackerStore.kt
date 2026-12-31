@@ -37,16 +37,31 @@ class PrayerTrackerStore(context: Context) {
         return PrayerStatus.fromCode(sp.getString("${dateKey}_$prayerKey", ""))
     }
 
+    /**
+     * For past days (date < today), unchecked prayers auto-count as MISSED (বাদ)
+     * so forgotten check-ins are honestly accounted for until edited by the user.
+     */
+    fun getEffectiveStatus(date: LocalDate, prayerKey: String, today: LocalDate = LocalDate.now()): PrayerStatus {
+        val raw = getStatus(date.toString(), prayerKey)
+        return if (raw == PrayerStatus.NONE && date.isBefore(today)) PrayerStatus.MISSED else raw
+    }
+
     fun getDayMap(dateKey: String): Map<String, PrayerStatus> {
         return prayers.associateWith { getStatus(dateKey, it) }
     }
 
+    fun getEffectiveDayMap(date: LocalDate, today: LocalDate = LocalDate.now()): Map<String, PrayerStatus> {
+        return prayers.associateWith { getEffectiveStatus(date, it, today) }
+    }
+
     fun summaryLastNDays(days: Int, endDate: LocalDate = LocalDate.now()): PeriodPrayerSummary {
+        val today = LocalDate.now()
         var j = 0; var a = 0; var q = 0; var m = 0
         for (i in 0 until days) {
-            val dk = endDate.minusDays(i.toLong()).toString()
+            val dt = endDate.minusDays(i.toLong())
+            if (dt.isAfter(today)) continue
             for (p in prayers) {
-                when (getStatus(dk, p)) {
+                when (getEffectiveStatus(dt, p, today)) {
                     PrayerStatus.JAMAAT -> j++
                     PrayerStatus.ALONE -> a++
                     PrayerStatus.QAZA -> q++
@@ -59,11 +74,13 @@ class PrayerTrackerStore(context: Context) {
     }
 
     fun summaryForMonth(ym: YearMonth): PeriodPrayerSummary {
+        val today = LocalDate.now()
         var j = 0; var a = 0; var q = 0; var m = 0
         for (d in 1..ym.lengthOfMonth()) {
-            val dk = ym.atDay(d).toString()
+            val dt = ym.atDay(d)
+            if (dt.isAfter(today)) continue
             for (p in prayers) {
-                when (getStatus(dk, p)) {
+                when (getEffectiveStatus(dt, p, today)) {
                     PrayerStatus.JAMAAT -> j++
                     PrayerStatus.ALONE -> a++
                     PrayerStatus.QAZA -> q++

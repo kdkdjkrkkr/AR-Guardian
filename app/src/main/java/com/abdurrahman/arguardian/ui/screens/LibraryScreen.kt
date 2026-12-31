@@ -191,7 +191,7 @@ fun LibraryScreen(
 
             // ===== TAB 1: HADITH & MASAIL =====
             1 -> {
-                val filteredM = (namazMasailList + familyRightsMasail).filter {
+                val filteredM = (sakinahGuidesMasail + namazMasailList + familyRightsMasail).filter {
                     search.isBlank() ||
                         it.titleBn.contains(search, true) ||
                         it.titleEn.contains(search, true) ||

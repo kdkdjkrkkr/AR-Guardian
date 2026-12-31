@@ -15,6 +15,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.sin
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -61,8 +63,6 @@ fun QuranReaderScreen(
     var loading by remember(surah.number) { mutableStateOf(true) }
     var errorMsg by remember(surah.number) { mutableStateOf<String?>(null) }
     var showArabicInTranslation by remember { mutableStateOf(true) }
-    var currentPage by remember(surah.number) { mutableIntStateOf(0) }
-    val pageSize = 10
 
     // 3-Mode Reading Switch: 0 = Reading Only (Arabic), 1 = Translation, 2 = Tafsir & Study
     val mode = settings.quranReadingMode
@@ -282,6 +282,12 @@ fun QuranReaderScreen(
                         color = TextSecondary,
                         lineHeight = 16.sp
                     )
+                    Text(
+                        if (isBn) "হুরুফে মুকাত্তাআত (যেমন: আলিফ-লাম-মীম): অ্যাপটি QuranEnc (bengali_mokhtasar) থেকে সংক্ষিপ্ত ব্যাখ্যা আনে; বানানো কোনো অর্থ দেখায় না। আলেমদের মতে এর প্রকৃত অর্থ একমাত্র আল্লাহই জানেন।" else "Huruf al-Muqatta'at (e.g. Alif Lam Mim): Notes come directly from QuranEnc (bengali_mokhtasar), never invented. Classical scholars agree their exact meaning is known only to Allah.",
+                        fontSize = 10.sp,
+                        color = GoldHighlight.copy(alpha = 0.9f),
+                        lineHeight = 15.sp
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
                             scope.launch {
@@ -298,9 +304,23 @@ fun QuranReaderScreen(
                                 ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://quranenc.com/en/browse/bengali_mokhtasar/${surah.number}")))
                             } catch (_: Exception) {}
                         }) {
-                            Text(if (isBn) "বিস্তারিত তাফসীর" else "Full Tafsir", fontSize = 11.sp, color = GoldPrimary)
+                            Text(if (isBn) "বিস্তারিত (QuranEnc)" else "Full (QuranEnc)", fontSize = 11.sp, color = GoldPrimary)
                         }
                     }
+                    OutlinedButton(onClick = {
+                        try {
+                            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://quran.com/${surah.number}:1/tafsirs/bn-tafsir-ibn-kathir")))
+                        } catch (_: Exception) {}
+                    }) {
+                        Text(if (isBn) "তাফসীর ইবনে কাসীর (ঘটনা ও রেফারেন্সসহ)" else "Tafsir Ibn Kathir (Events & Refs)", fontSize = 11.sp, color = OfflineGreen)
+                    }
+                    Text(
+                        if (isBn) "ছাত্র ও মাদ্রাসা অধ্যয়ন ধাপ: ১) সূরার ধরন (${surah.type}) ও আয়াত সংখ্যা (${surah.ayahs})  ২) শানে নুজুল (সঠিক রেফারেন্সসহ)  ৩) আয়াতের মূল শিক্ষা ও আমল  ৪) সংশ্লিষ্ট হাদিস ও মাসআলা।"
+                        else "Study Framework: 1) Type (${surah.type}) & Ayahs (${surah.ayahs})  2) Verified Asbab al-Nuzul  3) Core Lesson & Practice  4) Related Hadith & Fiqh.",
+                        fontSize = 10.sp,
+                        color = TextSecondary,
+                        lineHeight = 15.sp
+                    )
                 }
             }
         }
@@ -328,36 +348,40 @@ fun QuranReaderScreen(
                 }
             }
             mode == 0 -> {
-                // Pure Arabic Reading Mode (Strict RTL + Paginated Mushaf pages)
-                val totalPages = ((ayahs.size + pageSize - 1) / pageSize).coerceAtLeast(1)
-                val safePage = currentPage.coerceIn(0, totalPages - 1)
-                val pageItems = ayahs.drop(safePage * pageSize).take(pageSize)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = { if (safePage > 0) currentPage = safePage - 1 }, enabled = safePage > 0) {
-                        Text(if (isBn) "← আগের পাতা" else "← Prev Page", fontSize = 11.sp, color = if (safePage > 0) GoldHighlight else CardBorder)
-                    }
-                    Text(if (isBn) "পৃষ্ঠা ${fmtNum((safePage + 1).toString(), true)} / ${fmtNum(totalPages.toString(), true)}" else "Page ${safePage + 1} / $totalPages", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = GoldPrimary)
-                    OutlinedButton(onClick = { if (safePage < totalPages - 1) currentPage = safePage + 1 }, enabled = safePage < totalPages - 1) {
-                        Text(if (isBn) "পরের পাতা →" else "Next Page →", fontSize = 11.sp, color = if (safePage < totalPages - 1) GoldHighlight else CardBorder)
+                // Pure Arabic Reading Mode (Smooth vertical scroll, strict RTL, subtle horizontal sway)
+                val fullArabic = remember(ayahs, isBn) {
+                    ayahs.joinToString("  ") { "${it.arabic} ﴿${fmtNum(it.number.toString(), isBn)}﴾" }
+                }
+                val swayPhase = remember { mutableFloatStateOf(0f) }
+                LaunchedEffect(settings.reducedMotion) {
+                    if (!settings.reducedMotion) {
+                        var t = 0f
+                        while (true) {
+                            t += 0.06f
+                            swayPhase.floatValue = sin(t.toDouble()).toFloat() * 3.5f
+                            delay(50L)
+                        }
+                    } else {
+                        swayPhase.floatValue = 0f
                     }
                 }
                 Card(
                     Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(CardDark),
-                    border = BorderStroke(1.dp, CardBorder)
+                    border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.28f))
                 ) {
-                    val combinedArabic = remember(pageItems, isBn) {
-                        pageItems.joinToString("  ") { "${it.arabic} ﴿${fmtNum(it.number.toString(), isBn)}﴾" }
-                    }
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                         Text(
-                            combinedArabic,
+                            fullArabic,
                             fontSize = settings.quranFontSize.sp,
                             lineHeight = (settings.quranFontSize * 1.95f).sp,
                             color = TextPrimary,
                             textAlign = TextAlign.Start,
-                            modifier = Modifier.fillMaxWidth().padding(18.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp)
+                                .graphicsLayer { translationX = swayPhase.floatValue }
                         )
                     }
                 }
