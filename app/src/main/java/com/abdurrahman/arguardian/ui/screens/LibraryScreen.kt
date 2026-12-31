@@ -60,7 +60,8 @@ fun LibraryScreen(
         ) {
             listOf(
                 if (isBn) "দোয়া ও আজকার" else "Duas",
-                if (isBn) "হাদিস ও মাসায়েল" else "Hadith & Masail",
+                if (isBn) "মাসায়েল ও গাইড" else "Masail & Guides",
+                if (isBn) "হাদিস গ্রন্থ (হাজারো)" else "Hadith Books",
                 if (isBn) "জ্ঞানভান্ডার" else "Encyclopedia",
                 if (isBn) "ফ্রি বই" else "Free Books"
             ).forEachIndexed { idx, lbl ->
@@ -225,12 +226,15 @@ fun LibraryScreen(
                 }
             }
 
-            // ===== TAB 2: ENCYCLOPEDIA =====
-            2 -> KnowledgeScreen(isBn = isBn, currencySymbol = settings.currencySymbol)
+            // ===== TAB 2: FULL KUTUB AL-SITTAH HADITH LIBRARY =====
+            2 -> HadithLibraryScreen(isBn = isBn)
+
+            // ===== TAB 3: ENCYCLOPEDIA =====
+            3 -> KnowledgeScreen(isBn = isBn, currencySymbol = settings.currencySymbol)
 
             // ===== TAB 4: FREE ISLAMIC BOOKS & VERIFIED SOURCES =====
-            // ===== TAB 3: FREE BOOKS =====
-            3 -> {
+            // ===== TAB 4: FREE BOOKS =====
+            4 -> {
                 Text(
                     if (isBn) "ফ্রি ও বৈধ ইসলামিক বইয়ের নির্ভরযোগ্য উৎসসমূহ — পড়তে যেকোনো কার্ডে ট্যাপ করুন:" else "Verified free Islamic reading sources — tap any card to open:",
                     fontSize = 12.sp, color = TextSecondary

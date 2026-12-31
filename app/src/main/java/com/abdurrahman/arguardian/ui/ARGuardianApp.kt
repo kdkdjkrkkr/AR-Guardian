@@ -55,6 +55,7 @@ import com.abdurrahman.arguardian.util.AlarmHelper
 import com.abdurrahman.arguardian.util.LocationHelper
 import com.abdurrahman.arguardian.util.PrayerMath
 import com.abdurrahman.arguardian.util.UpdateCheckResult
+import com.abdurrahman.arguardian.util.InAppUpdater
 import com.abdurrahman.arguardian.util.UpdateChecker
 import com.abdurrahman.arguardian.util.rememberDeviceStatus
 import kotlinx.coroutines.delay
@@ -65,7 +66,7 @@ import java.time.chrono.HijrahDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private const val CURRENT_APP_VERSION = "6.5.0"
+private const val CURRENT_APP_VERSION = "6.6.0"
 
 private data class NavItem(val icon: ImageVector, val bn: String, val en: String)
 private val navItems = listOf(
@@ -208,26 +209,57 @@ fun ARGuardianApp(settings: GuardianSettings, prefs: GuardianPreferences, db: Gu
                 Surface(color = CardDark, shape = RoundedCornerShape(50), border = BorderStroke(1.dp, OfflineGreen.copy(alpha = 0.45f))) {
                     Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(OfflineGreen)); Spacer(Modifier.width(4.dp))
-                        Text("v6.5", fontSize = 10.sp, color = OfflineGreen)
+                        Text("v6.6", fontSize = 10.sp, color = OfflineGreen)
                     }
                 }
                 IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.Settings, "Settings", tint = GoldHighlight) }
             }
 
             if (updateInfo?.hasUpdate == true) {
+                var dlProgress by remember { mutableIntStateOf(-1) }
+                var dlBusy by remember { mutableStateOf(false) }
                 Card(
-                    Modifier.fillMaxWidth().clickable {
-                        try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(updateInfo!!.downloadUrl))) } catch (_: Exception) {}
+                    Modifier.fillMaxWidth().clickable(enabled = !dlBusy) {
+                        val url = updateInfo!!.downloadUrl
+                        if (url.endsWith(".apk", ignoreCase = true)) {
+                            dlBusy = true
+                            dlProgress = 0
+                            scope.launch {
+                                val apk = InAppUpdater.downloadApk(ctx, url) { p -> dlProgress = p }
+                                dlBusy = false
+                                if (apk != null) {
+                                    val started = InAppUpdater.launchInstaller(ctx, apk)
+                                    if (!started) {
+                                        Toast.makeText(ctx, if (isBn) "অনুগ্রহ করে SAKINAH-এর জন্য 'Install unknown apps' চালু করুন।" else "Please allow 'Install unknown apps' once for SAKINAH.", Toast.LENGTH_LONG).show()
+                                    }
+                                } else {
+                                    Toast.makeText(ctx, if (isBn) "ইন-অ্যাপ ডাউনলোড ব্যর্থ হয়েছে, ব্রাউজারে খোলা হচ্ছে..." else "In-app download failed, opening browser...", Toast.LENGTH_SHORT).show()
+                                    try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
+                                }
+                            }
+                        } else {
+                            try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
+                        }
                     },
                     colors = CardDefaults.cardColors(GoldPrimary.copy(alpha = 0.14f)),
                     border = BorderStroke(1.dp, GoldPrimary)
                 ) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(Modifier.weight(1f)) {
-                            Text(if (isBn) "নতুন আপডেট পাওয়া গেছে: ${updateInfo!!.latestTag}" else "Update available: ${updateInfo!!.latestTag}", color = GoldHighlight, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                            Text(if (isBn) "ট্যাপ করে GitHub থেকে নতুন APK ডাউনলোড করুন" else "Tap to download the latest APK from GitHub", color = TextSecondary, fontSize = 11.sp)
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f)) {
+                                Text(if (isBn) "নতুন আপডেট পাওয়া গেছে: ${updateInfo!!.latestTag}" else "Update available: ${updateInfo!!.latestTag}", color = GoldHighlight, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text(
+                                    if (dlBusy) (if (isBn) "ডাউনলোড হচ্ছে: ${dlProgress}%" else "Downloading: ${dlProgress}%")
+                                    else (if (isBn) "ট্যাপ করে অ্যাপের ভেতর থেকেই আপডেট ডাউনলোড ও ইনস্টল করুন" else "Tap to download & install right inside the app"),
+                                    color = TextSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Icon(if (dlBusy) Icons.Rounded.Downloading else Icons.Rounded.Download, null, tint = GoldHighlight)
                         }
-                        Icon(Icons.Rounded.Download, null, tint = GoldHighlight)
+                        if (dlBusy && dlProgress in 0..100) {
+                            LinearProgressIndicator(progress = { dlProgress / 100f }, color = GoldPrimary, trackColor = CardBorder, modifier = Modifier.fillMaxWidth().height(6.dp))
+                        }
                     }
                 }
             }
@@ -344,14 +376,14 @@ private fun SettingsSheet(
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) try {
-            ctx.contentResolver.openOutputStream(uri)?.use { it.write(db.exportBackupJson().toByteArray(Charsets.UTF_8)) }; scope.launch { prefs.updateLastBackupMillis(System.currentTimeMillis()) }
+            ctx.contentResolver.openOutputStream(uri)?.use { it.write(FullBackupManager.exportAll(ctx, db).toByteArray(Charsets.UTF_8)) }; scope.launch { prefs.updateLastBackupMillis(System.currentTimeMillis()) }
             Toast.makeText(ctx, if (isBn) "ব্যাকআপ সেভ হয়েছে!" else "Backup saved!", Toast.LENGTH_SHORT).show()
         } catch (_: Exception) {}
     }
     val importBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) try {
             val raw = ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-            val summary = db.importBackupJson(raw)
+            val summary = FullBackupManager.importAll(ctx, db, raw)
             onDataRestored()
             Toast.makeText(ctx, if (isBn) "রিস্টোর সম্পন্ন! (নোট/পড়া/কাজ/হিসাব: $summary)" else "Restored! (Notes/Study/Work/Finance: $summary)", Toast.LENGTH_LONG).show()
         } catch (_: Exception) {

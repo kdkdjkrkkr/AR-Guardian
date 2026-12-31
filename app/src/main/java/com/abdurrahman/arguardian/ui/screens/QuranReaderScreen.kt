@@ -292,12 +292,23 @@ fun QuranReaderScreen(
                         OutlinedButton(onClick = {
                             scope.launch {
                                 loading = true
-                                val fetched = withContext(Dispatchers.IO) { fetchAndCacheSurah(ctx, surah.number) }
-                                if (fetched.isNotEmpty()) ayahs = fetched
+                                val merged = withContext(Dispatchers.IO) {
+                                    val tafsirMap = fetchAndCacheFathulMajid(ctx, surah.number)
+                                    val baseList = if (ayahs.isNotEmpty()) ayahs else loadSurahAyahs(ctx, surah.number)
+                                    if (tafsirMap.isNotEmpty()) {
+                                        baseList.map { a ->
+                                            val t = tafsirMap[a.number].orEmpty()
+                                            if (t.isNotBlank()) a.copy(footnotes = t) else a
+                                        }
+                                    } else {
+                                        fetchAndCacheSurah(ctx, surah.number)
+                                    }
+                                }
+                                if (merged.isNotEmpty()) ayahs = merged
                                 loading = false
                             }
                         }) {
-                            Text(if (isBn) "তাফসীর টীকা লোড করুন" else "Load QuranEnc Notes", fontSize = 11.sp, color = GoldHighlight)
+                            Text(if (isBn) "বাংলা তাফসীর লোড করুন" else "Load Bengali Tafsir", fontSize = 11.sp, color = GoldHighlight)
                         }
                         OutlinedButton(onClick = {
                             try {
@@ -418,7 +429,7 @@ fun QuranReaderScreen(
                                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(if (isBn) "সংক্ষিপ্ত ব্যাখ্যা / তাফসীর:" else "Brief Tafsir / Footnotes:", fontSize = 10.sp, color = GoldPrimary, fontWeight = FontWeight.Bold)
                                         Text(
-                                            if (a.footnotes.isNotBlank()) a.footnotes else (if (isBn) "এই আয়াতের আলাদা টীকা লোড করা নেই। ওপরে 'তাফসীর টীকা লোড করুন' বা 'বিস্তারিত তাফসীর' বাটনে ট্যাপ করুন।" else "No cached footnote for this ayah. Tap 'Load QuranEnc Notes' or 'Full Tafsir' above."),
+                                            if (a.footnotes.isNotBlank()) a.footnotes else (if (isBn) "এই আয়াতের তাফসীর লোড করতে ওপরে 'বাংলা তাফসীর লোড করুন' বাটনে ১ বার ট্যাপ করুন (একবার লোড হলে অফলাইনে থাকবে)।" else "Tap 'Load Bengali Tafsir' above once to fetch and cache Tafsir Fathul Majid offline."),
                                             fontSize = 12.sp,
                                             lineHeight = 18.sp,
                                             color = if (a.footnotes.isNotBlank()) TextPrimary else TextSecondary
@@ -459,7 +470,7 @@ private fun parseCompactJson(raw: String): List<QuranAyah> {
         val arr = JSONArray(raw)
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            QuranAyah(o.optInt("a", i + 1), o.optString("ar", ""), o.optString("bn", ""), o.optString("fn", ""))
+            QuranAyah(o.optInt("a", i + 1), o.optString("ar", ""), o.optString("bn", ""), if (o.isNull("fn")) "" else o.optString("fn", "").trim().let { if (it.equals("null", true)) "" else it })
         }
     } catch (_: Exception) {
         emptyList()
@@ -471,14 +482,20 @@ private fun loadSurahAyahs(context: android.content.Context, surahNumber: Int): 
     val cacheFile = File(context.filesDir, "quran_cache/$surahNumber.json")
     if (cacheFile.exists()) {
         val list = parseCompactJson(cacheFile.readText(Charsets.UTF_8))
-        if (list.isNotEmpty()) return list
+        if (list.isNotEmpty()) {
+            val tm = loadCachedFathulMajid(context, surahNumber)
+            return if (tm.isNotEmpty()) list.map { a -> val t = tm[a.number].orEmpty(); if (t.isNotBlank()) a.copy(footnotes = t) else a } else list
+        }
     }
 
     // 2. Check bundled APK asset (offline)
     try {
         context.assets.open("quran/$surahNumber.json").bufferedReader(Charsets.UTF_8).use { r ->
             val list = parseCompactJson(r.readText())
-            if (list.isNotEmpty()) return list
+            if (list.isNotEmpty()) {
+            val tm = loadCachedFathulMajid(context, surahNumber)
+            return if (tm.isNotEmpty()) list.map { a -> val t = tm[a.number].orEmpty(); if (t.isNotBlank()) a.copy(footnotes = t) else a } else list
+        }
         }
     } catch (_: Exception) { }
 
@@ -504,7 +521,7 @@ private fun fetchAndCacheSurah(context: android.content.Context, surahNumber: In
             val a = item.optString("aya", (i + 1).toString()).toIntOrNull() ?: (i + 1)
             val ar = item.optString("arabic_text", "")
             val bn = item.optString("translation", "")
-            val fn = item.optString("footnotes", "")
+            val fn = if (item.isNull("footnotes")) "" else item.optString("footnotes", "").trim().let { if (it.equals("null", true)) "" else it }
             list.add(QuranAyah(a, ar, bn, fn))
             compact.put(JSONObject().put("a", a).put("ar", ar).put("bn", bn).put("fn", fn))
         }
@@ -514,5 +531,68 @@ private fun fetchAndCacheSurah(context: android.content.Context, surahNumber: In
         list
     } catch (_: Exception) {
         emptyList()
+    }
+}
+
+private fun stripHtmlTags(raw: String): String {
+    return raw.replace(Regex("<[^>]*>"), " ")
+        .replace("&nbsp;", " ")
+        .replace("&quot;", "\"")
+        .replace("&amp;", "&")
+        .replace(Regex("\s+"), " ")
+        .trim()
+}
+
+private fun loadCachedFathulMajid(context: android.content.Context, surahNumber: Int): Map<Int, String> {
+    val f = File(context.filesDir, "tafsir_cache/fm_$surahNumber.json")
+    if (!f.exists()) return emptyMap()
+    return try {
+        val obj = JSONObject(f.readText(Charsets.UTF_8))
+        val map = mutableMapOf<Int, String>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val num = k.toIntOrNull() ?: continue
+            val v = if (obj.isNull(k)) "" else obj.optString(k, "").trim()
+            if (v.isNotBlank() && !v.equals("null", true)) map[num] = v
+        }
+        map
+    } catch (_: Exception) {
+        emptyMap()
+    }
+}
+
+private fun fetchAndCacheFathulMajid(context: android.content.Context, surahNumber: Int): Map<Int, String> {
+    val cached = loadCachedFathulMajid(context, surahNumber)
+    if (cached.isNotEmpty()) return cached
+    return try {
+        val url = URL("https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@v1.2.3/tafsir/bn-tafisr-fathul-majid/$surahNumber.json")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 12000
+            readTimeout = 25000
+            setRequestProperty("User-Agent", "SAKINAH-Family-App/6.6")
+        }
+        if (conn.responseCode != 200) return emptyMap()
+        val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val arr = JSONObject(body).optJSONArray("ayahs") ?: return emptyMap()
+        val saveObj = JSONObject()
+        val map = mutableMapOf<Int, String>()
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val aNum = item.optInt("ayah", i + 1)
+            val txtRaw = if (item.isNull("text")) "" else item.optString("text", "")
+            val clean = stripHtmlTags(txtRaw)
+            if (clean.isNotBlank() && !clean.equals("null", true)) {
+                map[aNum] = clean
+                saveObj.put(aNum.toString(), clean)
+            }
+        }
+        if (map.isNotEmpty()) {
+            val dir = File(context.filesDir, "tafsir_cache").apply { mkdirs() }
+            File(dir, "fm_$surahNumber.json").writeText(saveObj.toString(), Charsets.UTF_8)
+        }
+        map
+    } catch (_: Exception) {
+        emptyMap()
     }
 }
