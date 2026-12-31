@@ -1,4 +1,4 @@
-name: Build AR Guardian APK
+name: Build SAKINAH Signed Release APK
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-debug-apk:
+  build-release-apk:
     runs-on: ubuntu-latest
 
     steps:
@@ -32,12 +32,23 @@ jobs:
       - name: Bundle Offline Quran (114 Surahs)
         run: python3 scripts/fetch_quran.py
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Decode Release Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > "$RUNNER_TEMP/sakinah-release.jks"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/sakinah-release.jks" >> "$GITHUB_ENV"
 
-      - name: Upload APK artifact
+      - name: Build Signed Release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: AR-Guardian-v2-Debug-APK
-          path: app/build/outputs/apk/debug/*.apk
+          name: SAKINAH-Signed-Release-APK
+          path: app/build/outputs/apk/release/*.apk
           retention-days: 30
