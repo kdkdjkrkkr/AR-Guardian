@@ -1,21 +1,27 @@
-MIT License
+PROPRIETARY SOFTWARE LICENSE — ALL RIGHTS RESERVED
+Copyright (c) 2026–2027 Abdur Rahman (Graphics IT — https://graphics-it.cyou)
 
-Copyright (c) 2026 SAKINAH Open Source
+All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This repository, the SAKINAH (سَكِينَة) Android application, its source code,
+UI/UX design, layout structure, branding, original text compilations, logos,
+illustrations, and release binaries are the exclusive intellectual property of
+Abdur Rahman (Graphics IT).
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+RESTRICTIONS:
+1. You may NOT copy, modify, fork, redistribute, publish, sell, sublicense,
+   rebrand, or create derivative or clone applications from this software or
+   any original assets without prior explicit written permission from the author.
+2. Official releases are distributed exclusively by the author via the official
+   GitHub Releases page or https://graphics-it.cyou.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+EXCEPTIONS (PUBLIC HERITAGE & THIRD-PARTY COMPONENTS):
+- Sacred public-heritage texts (the Holy Quran, authentic Hadith collections,
+  and classical public-domain Khutbahs/Duas) remain free heritage and are NOT
+  claimed under personal copyright.
+- Third-party open-source libraries, APIs, and frameworks retain their own
+  respective licenses (Apache 2.0, MIT, CC BY 3.0, etc.).
+
+CONTACT FOR PERMISSIONS OR OFFICIAL INQUIRIES:
+Website: https://graphics-it.cyou
+Email:   info@graphics-it.cyou
