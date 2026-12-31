@@ -539,7 +539,7 @@ private fun stripHtmlTags(raw: String): String {
         .replace("&nbsp;", " ")
         .replace("&quot;", "\"")
         .replace("&amp;", "&")
-        .replace(Regex("\s+"), " ")
+        .replace(Regex("\\s+"), " ")
         .trim()
 }
 
